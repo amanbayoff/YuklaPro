@@ -29,6 +29,17 @@ def scenario():
         yield .3; yield from wait(lambda: h.panel.model.rowCount() > 0, 30); yield 2; n = h.panel.model.rowCount()
         say(f"trend {h.country}", n >= 15, n, h.src.text()); shot(f"trend_{h.country}")
     w.resize(800, 550); yield .7; shot("home_800"); w.resize(1280, 800); yield .5
+    import socket, yt_dlp, threading; res = []
+    def probe():
+        try:
+            u = yt_dlp.YoutubeDL({"quiet": True, "no_warnings": True, "extractor_args": {"youtube": {"player_client": ["android"]}}}).extract_info("https://www.youtube.com/watch?v=dQw4w9WgXcQ", download=False)["url"].split("/")[2]
+            for _ in range(3):
+                t = time.time()
+                try: socket.create_connection((u, 443), 8).close(); res.append(f"{u} ulanish {time.time()-t:.2f}s")
+                except OSError as e: res.append(f"{u} ULANMADI {e}")
+        except Exception as e: res.append("probe " + ascii(str(e))[:150])
+        res.append("tamom")
+    threading.Thread(target=probe, daemon=True).start(); yield from wait(lambda: "tamom" in res, 45); print("TARMOQ", res, flush=True)
     t1 = Track("dQw4w9WgXcQ", "Never Gonna Give You Up", ["Rick Astley"], duration="3:33"); t = time.time(); w.play(t1, [t1]); band = time.time() - t
     p = w.player; eng = lambda: p.engine
     yield from wait(lambda: eng() and eng().playing and eng().position() > .1, 40)

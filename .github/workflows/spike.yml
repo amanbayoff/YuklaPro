@@ -5,6 +5,7 @@ on:
     paths: ["tools/spike_*.py", ".github/workflows/spike.yml"]
 jobs:
   gui:
+    strategy: {fail-fast: false, matrix: {n: [1, 2, 3]}}
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -53,6 +54,9 @@ jobs:
           $d = "C:\yp1"; Start-Process old\YuklaPro-Setup-1.8.0.exe -ArgumentList "$i /DIR=$d" -Wait; "1.8.0: $(Info $d)"
           python -X utf8 tools/spike_update.py $d $ver
           "DELTA dan keyin: $(Info $d)"
+          $p = Start-Process $d\YuklaPro.exe -PassThru; Start-Sleep 45; "BIRINCHI OCHILISHDAN keyin: $(Info $d), tirik $(-not $p.HasExited)"; $p.Kill(); $p.WaitForExit()
+          "eski qoldiqlar: " + @(Get-ChildItem $d -Recurse -File -Filter *.old-update).Count
+          $p = Start-Process $d\YuklaPro.exe -ArgumentList "--selftest" -PassThru -Wait; Get-Content $d\selftest.txt -Encoding utf8 | Select-Object -Last 1
           "--- Setup ustidan"
           $d = "C:\yp2"; Start-Process old\YuklaPro-Setup-1.8.0.exe -ArgumentList "$i /DIR=$d" -Wait
           $e = Start-Process "dist\YuklaPro-Setup-$ver.exe" -ArgumentList "$i /DIR=$d" -Wait -PassThru; "Setup kodi $($e.ExitCode): $(Info $d)"
