@@ -217,10 +217,26 @@ def main() -> int:
     if getattr(sys, "frozen", False):  # oldingi yangilanishdan qolgan eski fayllar (eski jarayon yopilgach)
         QTimer.singleShot(5000, lambda: run_async(_cleanup_update))
     rc = app.exec()
+    end_background()
     # Windows o'chayotganda almashtirilmaydi: yordamchi yarim yo'lda o'ldirilishi mumkin (keyingi ochilishda taklif qilinadi)
     if ctx.app_update.staged and not ctx.session_ending:
         finish_update(ctx.app_update.staged, ctx.relaunch_args)  # qaytmaydi
     return rc
+
+
+def end_background(wait_ms: int = 1500) -> None:
+    """Oyna yopilgach: fon ishlariga qisqa vaqt beriladi, qolgan ffmpeg/deno jarayonlari o'chiriladi. Navbat, tarix va
+    sozlamalar bu paytgacha yozilgan, qolgan fayllar .part/.new orqali almashtiriladi - uzilsa yarimta fayl qolmaydi."""
+    import gc
+    from ui.async_util import stop_all
+    stop_all(wait_ms)
+    for p in [o for o in gc.get_objects() if type(o).__name__ == "Popen"]:
+        try:
+            cmd = p.args if isinstance(p.args, str) else p.args[0]
+            if os.path.basename(str(cmd)).lower().startswith(("ffmpeg", "ffprobe", "deno")) and p.poll() is None:
+                p.kill()
+        except (AttributeError, IndexError, OSError):
+            pass
 
 
 def _cleanup_update():
@@ -382,4 +398,6 @@ def _selftest_player(ff: str, workdir: str) -> tuple[bool, str]:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    code = main()
+    sys.stdout.flush()
+    os._exit(code)      # sys.exit fon tarmoq so'rovlari tugashini kutib, jarayonni ko'rinmas holda ushlab turardi

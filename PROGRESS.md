@@ -420,4 +420,9 @@ pytest 171/6 skip, smoke 223/223. Qo'lda tekshirilmagan: haqiqiy music.youtube.c
       2-agent: bir vaqtda yasalgan bir nomli ikki ZIP aralashmaydi, bo'sh manifest _internal ni o'chirtirmaydi, nomdagi
       tasodifiy "403" xato xabar bermaydi; har yuklash xatosi error.log ga bitta qator. Test: `tests/test_engine.py`,
       rt_kill/net/pause/restart Linux'da OK (rt_youtube - bulutda YouTube yopiq).
-- [ ] WP4-B. Interfeys qismi (ui/).
+- [x] WP4-B. Interfeys qismi (ui/): o'chirish hisobi yangi yuklashda bekor va standart tugma "Bekor qilish"; vaqt chizig'ini bosish
+      va strelka (bitta o'tkazish); til almashganda qo'shiq joyi va yoyilgan oyna saqlanadi; havolalarda Tozalash va belgi;
+      eski qidiruv/davlat natijalari qolmaydi; oynalar va signallar xotirada qolmaydi.
+      2-agent: chiqishda jarayon darhol tugaydi (fon so'rovlariga 1.5 s, ffmpeg/deno o'chiriladi); hisobot avval diskka
+      yoziladi (yuborilayotganda yopilsa yo'qolmaydi); `--minimized` da media tugmalar; strelkadan keyin qo'shiq almashsa
+      yangisi surilmaydi. Test: `tests/test_app.py`, smoke 281/281. Media tugmalar haqiqiy Windows'da qo'lda sinalmagan.

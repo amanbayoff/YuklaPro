@@ -64,6 +64,7 @@ class Toast(QLabel):
         self._eff = QGraphicsOpacityEffect(self)
         self.setGraphicsEffect(self._eff)
         self._anim = QPropertyAnimation(self._eff, b"opacity", self)
+        self._anim.finished.connect(self.hide)
 
     def show_msg(self, text: str, ms: int = 3500, error: bool = False):
         self.setText(text)
@@ -84,7 +85,6 @@ class Toast(QLabel):
         self._anim.setDuration(400)
         self._anim.setStartValue(1.0)
         self._anim.setEndValue(0.0)
-        self._anim.finished.connect(self.hide)
         self._anim.start()
 
 

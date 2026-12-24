@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import time
 from collections import OrderedDict
 
 from PySide6.QtCore import QObject, QUrl, Signal
@@ -15,6 +16,7 @@ class ImageLoader(QObject):
     loaded = Signal(str)
 
     _inst = None
+    RETRY_S = 30      # internet uzilgan paytda ochilmagan rasmlar keyin qayta so'raladi
 
     @classmethod
     def instance(cls) -> "ImageLoader":
@@ -31,7 +33,7 @@ class ImageLoader(QObject):
         self.nam.setCache(disk)
         self.cache: OrderedDict[str, QPixmap] = OrderedDict()
         self.pending: set[str] = set()
-        self.failed: set[str] = set()
+        self.failed: dict[str, float] = {}     # ochilmagan rasm -> qachongacha qayta so'ralmaydi
         self.limit = 800
         self.hook = None  # testlar uchun: url -> QPixmap|None
 
@@ -42,14 +44,14 @@ class ImageLoader(QObject):
         if pm is not None:
             self.cache.move_to_end(url)
             return pm
-        if url in self.pending or url in self.failed:
+        if url in self.pending or time.monotonic() < self.failed.get(url, 0):
             return None
         if self.hook is not None:
             pm = self.hook(url)
             if pm is not None:
                 self._store(url, pm)
                 return pm
-            self.failed.add(url)
+            self.failed[url] = time.monotonic() + self.RETRY_S
             return None
         self.pending.add(url)
         req = QNetworkRequest(QUrl(url))
@@ -79,7 +81,7 @@ class ImageLoader(QObject):
                 self._store(url, pm)
                 ok = True
         if not ok:
-            self.failed.add(url)
+            self.failed[url] = time.monotonic() + self.RETRY_S
         reply.deleteLater()
         if ok:
             self.loaded.emit(url)

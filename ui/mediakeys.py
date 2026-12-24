@@ -9,7 +9,7 @@ from __future__ import annotations
 import os
 
 from PySide6.QtCore import QAbstractNativeEventFilter, QObject, Qt, Signal
-from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtGui import QKeySequence, QShortcut, QWindow
 
 WM_HOTKEY = 0x0312
 VK = {"toggle": 0xB3, "next": 0xB0, "prev": 0xB1}   # VK_MEDIA_PLAY_PAUSE, NEXT_TRACK, PREV_TRACK
@@ -39,7 +39,6 @@ class MediaKeys(QObject):
     def __init__(self, window):
         super().__init__(window)
         self._filter = _Filter(self._fire)
-        self.window = window
         self.registered: list[str] = []
         self._hwnd = 0
         for name, keys in _KEYS.items():
@@ -54,7 +53,8 @@ class MediaKeys(QObject):
         import ctypes
         from PySide6.QtCore import QCoreApplication
         try:
-            self._hwnd = int(self.window.winId())
+            self._win = QWindow()        # ko'rinmas: asosiy oyna hali yaratilmagan (trayda ochilgan) bo'lsa ham ishlaydi
+            self._hwnd = int(self._win.winId())
             user32 = ctypes.windll.user32
             for hid, name in _IDS.items():
                 if user32.RegisterHotKey(self._hwnd, hid, 0, VK[name]):

@@ -181,6 +181,8 @@ class LinksPage(ScrollPage):
         self.input.setPlainText((cur + "\n" + clip.strip()).strip() if cur else clip.strip())
 
     def _clear(self):
+        self._req += 1                   # davom etayotgan tahlil natijasi tozalangan ro'yxatga qaytib tushmasin
+        self.btn_analyze.setEnabled(True)
         self.input.clear()
         self.sub.show()
         self.items = []
@@ -189,12 +191,13 @@ class LinksPage(ScrollPage):
 
     def analyze(self):
         self.sub.hide()          # holat qatoriga joy: 800x550 oynada ro'yxat siqilib qolmasin
+        self._req += 1
         urls = media.find_urls(self.input.toPlainText())
         if not urls:
             self.show_error(t("links_no_url"))
             self.btn_retry.hide()
+            self.btn_analyze.setEnabled(True)
             return
-        self._req += 1
         req = self._req
         self.items = []
         self.panel.set_tracks([])
@@ -208,7 +211,7 @@ class LinksPage(ScrollPage):
         self._order = {u: i for i, u in enumerate(urls)}
         self._results: dict[str, list] = {}
         for u in urls:
-            run_async(media.analyze, u,
+            run_async(media.analyze, u, priority=-1,       # ko'p havola qidiruv va sahifalarni kuttirmasin
                       on_done=lambda r, q=req, url=u: self._one_done(q, url, r),
                       on_error=lambda e, q=req, url=u: self._one_failed(q, url, e))
 
@@ -216,6 +219,8 @@ class LinksPage(ScrollPage):
         if req != self._req:
             return
         self._results[url] = res["items"]
+        for m in res["items"]:
+            m.checked = True       # faqat kelganda: qolgan havolalar kutilayotganda olib tashlangan belgi qaytmasin
         self._step()
 
     def _one_failed(self, req, url, err):
@@ -235,7 +240,6 @@ class LinksPage(ScrollPage):
                 if m.base not in seen:
                     seen.add(m.base)
                     m.album = m.playlist
-                    m.checked = True
                     items.append(m)
         self.items = items
         self.panel.set_tracks(items)

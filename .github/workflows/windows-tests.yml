@@ -58,4 +58,4 @@ jobs:
       - name: Onlayn pleer va navbat testlari
         run: |
           .venv\Scripts\python.exe -m pip install pytest
-          .venv\Scripts\python.exe -m pytest tests/test_stream.py tests/test_engine.py -q -rs
+          .venv\Scripts\python.exe -m pytest tests/test_stream.py tests/test_engine.py tests/test_app.py -q -rs

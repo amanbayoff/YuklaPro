@@ -449,7 +449,8 @@ class TrackPanel(QWidget):
         self.btn_all = button(t("select_all"), "Compact")
         self.btn_none = button(t("select_none"), "Compact")
         self.cb_hide = QCheckBox(t("hide_versions"))
-        self.cb_hide.setChecked(bool(settings.get("hide_versions_default")))
+        # filtr ko'rinmaydigan sahifada ("Havoladan yuklash") remixlar bildirmay yashirinib qolmasin
+        self.cb_hide.setChecked(show_filter and bool(settings.get("hide_versions_default")))
         self.cb_hide.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.cb_hide.setVisible(show_filter)
         self.model.hide_versions = self.cb_hide.isChecked()
@@ -508,6 +509,7 @@ class TrackPanel(QWidget):
                     lambda: _open_url(getattr(tr, "url", "") or f"https://music.youtube.com/watch?v={tr.video_id}"))
         m.addAction(t("m_copy"), lambda: QGuiApplication.clipboard().setText(f"{tr.artist_text} - {tr.title}"))
         m.exec(pos)
+        m.deleteLater()
 
     def _toggle_track(self, tr):
         rows = self.model._index.get(tr.video_id, [])

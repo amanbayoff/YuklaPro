@@ -212,7 +212,7 @@ class MainWindow(QMainWindow):
         self.manager.batch_finished.connect(self._batch_finished)
         self.manager.history_changed.connect(self.refresh_lists)
         self.manager.ytdlp_outdated.connect(self._on_outdated)
-        self.manager.throttled.connect(lambda _bid, n: self.toast(t("throttled_toast", n=n), error=True))
+        self.manager.throttled.connect(self._throttled)
         self.update_bar.update_clicked.connect(lambda: self.settings_page.update_ytdlp(silent=False))
         self.update_bar.restart_clicked.connect(self.restart_app)
         self.update_bar.cookies_clicked.connect(self.open_cookie_settings)
@@ -363,11 +363,15 @@ class MainWindow(QMainWindow):
     def toast(self, msg, error=False):
         self.toast_w.show_msg(msg, error=error)
 
+    def _throttled(self, _bid, n):
+        self.toast(t("throttled_toast", n=n), error=True)
+
     def refresh_lists(self, *_):
         for p in self.panels:
             p.model.refresh_all()
 
     def change_language(self):
+        self.player.save_state()       # yangi oyna pleerni saqlangan joydan tiklaydi
         self.app_ctx.rebuild_window()
 
     # ------------------------------------------------------------ ichki
@@ -498,16 +502,15 @@ class MainWindow(QMainWindow):
         self._power_now = box.addButton(t("power_now"), QMessageBox.ButtonRole.AcceptRole)
         self._power_now.setObjectName("Primary")
         self._power_now.style().polish(self._power_now)
-        box.addButton(t("cancel"), QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(box.addButton(t("cancel"), QMessageBox.ButtonRole.RejectRole))   # Enter o'chirib yubormasin
         box.setModal(False)
         box.finished.connect(self._power_closed)
         self._power_box = box
         self._power_timer = QTimer(self)
         self._power_timer.timeout.connect(self._power_tick)
         self._power_text()
+        self.bring_to_front()
         box.show()
-        self.showNormal()
-        self.raise_()
         self._power_timer.start(1000)
 
     def _power_text(self):
@@ -515,6 +518,10 @@ class MainWindow(QMainWindow):
         self._power_box.setText(t(key, n=self._power_left))
 
     def _power_tick(self):
+        from app import power
+        if not power.queue_idle(self.manager.batches):      # hisob paytida yangi yuklash qo'shildi
+            self._power_box.reject()
+            return
         self._power_left -= 1
         if self._power_left <= 0:
             self._power_fire()
@@ -564,8 +571,7 @@ class MainWindow(QMainWindow):
         self.bg.leave()
         if getattr(self, "mini", None) is not None and self.mini.isVisible():
             self.mini.hide()          # to'liq oyna qaytdi - mini-pleer kerak emas
-        if self.isMinimized():
-            self.showNormal()
+        self.setWindowState(self.windowState() & ~Qt.WindowState.WindowMinimized)     # yoyilgan bo'lsa yoyilganicha
         self.show()
         self.raise_()
         self.activateWindow()
@@ -665,6 +671,9 @@ class MainWindow(QMainWindow):
         if not getattr(self, "_news_checked", True):
             self._news_checked = True
             QTimer.singleShot(700, self._maybe_whats_new)
+        self._start_mediakeys()
+
+    def _start_mediakeys(self):
         if self.mediakeys is None:
             from .mediakeys import MediaKeys
             self.mediakeys = MediaKeys(self)
@@ -749,6 +758,7 @@ class MainWindow(QMainWindow):
     def go_background(self):
         """Oyna yashiriladi, dastur trayda ishlaydi (musiqa va yuklashlar davom etadi), xotira tejaladi."""
         self.hide()
+        self._start_mediakeys()       # --minimized: oyna hali ko'rinmagan
         self.bg.enter()
         self._update_tray(force=True)
         if not self.settings.get("bg_hint_shown"):
@@ -809,6 +819,7 @@ class MainWindow(QMainWindow):
         if self.bg.active or not self.isVisible():
             self.bring_to_front()
         dlg = AboutDialog(self)
+        dlg.finished.connect(dlg.deleteLater)
         dlg.open()
         self._about_dlg = dlg
         return dlg
@@ -826,6 +837,7 @@ class MainWindow(QMainWindow):
         if not entries and not force:
             return None
         dlg = WhatsNewDialog(entries, self)
+        dlg.finished.connect(dlg.deleteLater)
         dlg.open()
         self._news_dlg = dlg
         return dlg
@@ -865,6 +877,9 @@ class MainWindow(QMainWindow):
         self.bg.leave()
         super().closeEvent(e)
         if not getattr(self, "_replaced", False):
+            yt = getattr(self.app_ctx, "yt_login", None)
+            if yt is not None:
+                yt.cancel()       # kirish kutilayotgan bo'lsa, jarayon 10 daqiqagacha yopilmay turardi
             n = getattr(self.app_ctx, "notifier", None)
             if n is not None:
                 n.hide()

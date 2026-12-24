@@ -59,10 +59,10 @@ class UpdateBar(QFrame):
         self.btn_restart.hide()
         self.show()
 
-    def show_progress(self, text: str):
+    def show_progress(self, text: str, busy: bool = True):
         if self.mode == "offer" and self.isVisible():
             self.text.setText(text)
-            self.btn_update.setEnabled(False)
+            self.btn_update.setEnabled(not busy)
 
     def show_restart(self, ver: str):
         self.mode = "restart"

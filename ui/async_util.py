@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import traceback
 
-from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
+from PySide6.QtCore import QObject, QRunnable, QThreadPool, QTimer, Signal
 
 _active: set = set()
 _pool = QThreadPool()
@@ -68,12 +68,14 @@ def _safe(cb):
     return wrapper
 
 
-def run_async(fn, *args, on_done=None, on_error=None, on_progress=None, **kwargs) -> _Task:
+def run_async(fn, *args, on_done=None, on_error=None, on_progress=None, priority: int = 0, **kwargs) -> _Task:
     task = _Task(fn, args, kwargs, with_progress=on_progress is not None)
     _active.add(task)
 
     def _finish(*_):
         _active.discard(task)
+        # ulanishlar task'ni (va oynani) abadiy ushlab turmasin; kechikish - fon oqimi emit'dan chiqib bo'lsin
+        QTimer.singleShot(1000, task.signals.deleteLater)
 
     if on_done:
         task.signals.done.connect(_safe(on_done))
@@ -83,8 +85,14 @@ def run_async(fn, *args, on_done=None, on_error=None, on_progress=None, **kwargs
         task.signals.progress.connect(_safe(on_progress))
     task.signals.done.connect(_finish)
     task.signals.failed.connect(_finish)
-    _pool.start(task)
+    _pool.start(task, priority)
     return task
+
+
+def stop_all(ms: int) -> bool:
+    """Dastur yopilmoqda: boshlanmagan vazifalar tashlanadi, ishlayotganlarga ms gacha vaqt beriladi."""
+    _pool.clear()
+    return wait_all(ms)
 
 
 def wait_all(ms: int = 30000) -> bool:

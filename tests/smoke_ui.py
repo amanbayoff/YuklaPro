@@ -1418,11 +1418,227 @@ win.resize(1366, 860)
 pump(400)
 check(win.home.panel.view.viewport().height() > _rows_small, "Moslashuvchan oyna: katta oynada ro'yxatga ko'proq joy")
 
+# ---------------- WP4-B: interfeys xatolari
+from PySide6.QtCore import QPoint as _QP, QTimer  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
+import shiboken6 as _sh  # noqa: E402
+from app import media as _LPmedia, report as _rep  # noqa: E402
+from app.errors import friendly as _friendly  # noqa: E402
+from app.i18n import t  # noqa: E402
+from app.models import Track as _Tr  # noqa: E402
+_mp = win.player
+_q = [_Tr("aaaaaaaaaa1", "Birinchi", ["Artist"]), _Tr("aaaaaaaaaa2", "Ikkinchi", ["Artist"])]
+_mp.play_track(_q[0], _q)
+_eng, _sl = _mp.engine, _mp.pos
+_seeks = lambda: [c for c in _eng.calls if c[0] == "seek"]  # noqa: E731
+_eng.state.emit({"t": 10.0, "d": 200.0, "paused": False})
+pump(50)
+_eng.calls.clear()
+_at = lambda f: _QP(int(_sl.width() * f), _sl.height() // 2)  # noqa: E731
+QTest.mousePress(_sl, Qt.MouseButton.LeftButton, pos=_at(0.75))
+pump(400)
+_eng.state.emit({"t": 11.0, "d": 200.0, "paused": False})
+check(_sl.isSliderDown() and not _seeks() and abs(_sl.value() - 150) < 8, "Vaqt chizig'i: ushlab turilganda qo'shiq sakramaydi")
+QTest.mouseMove(_sl, _at(0.5))
+pump(400)
+QTest.mouseRelease(_sl, Qt.MouseButton.LeftButton, pos=_at(0.5))
+pump(400)
+check(len(_seeks()) == 1 and abs(_seeks()[0][1] - 100) < 8, f"Vaqt chizig'i: surishda bitta o'tkazish {_seeks()}")
+_eng.state.emit({"t": 10.0, "d": 200.0, "paused": False})
+_eng.calls.clear()
+for _ in range(3):
+    QTest.keyClick(_sl, Qt.Key.Key_Right)
+pump(400)
+check(len(_seeks()) == 1 and _seeks()[0][1] > 10 and not _mp._seeking, f"Vaqt chizig'i: strelka bilan bitta o'tkazish {_seeks()}")
+_eng.calls.clear()
+QTest.keyClick(_sl, Qt.Key.Key_Right)
+_mp.next()
+pump(400)
+check(not _seeks() and not _mp._seeking, "Vaqt chizig'i: strelkadan keyin qo'shiq almashsa, yangisi surilmaydi")
+_mp.play_track(_q[0], _q)
+_eng.failed.emit("x")
+_mp.stop()
+_eng.calls.clear()
+pump(1700)
+check(not _eng.calls and not _mp.is_playing, "Pleer: xatodan keyin ⏹ bosilsa keyingisiga o'tmaydi")
+
+win.showMaximized()
+pump(50)
+win.showMinimized()
+pump(50)
+win.bring_to_front()
+pump(50)
+check(win.isMaximized() and not win.isMinimized(), "Yoyilgan oyna tray'dan yoyilganicha qaytadi")
+
+# hammasi yuklangach o'chirish: Enter - bekor qilish; yangi yuklash hisobni to'xtatadi
+_pw = []
+win.power_runner, win.power_delay = lambda a: _pw.append(a) or True, 2
+ctx.settings.set("after_all", "shutdown")
+win._maybe_power_action()
+_pbx = win._power_box
+check(_pbx is not None and _pbx.defaultButton() is not win._power_now and win.isMaximized(),
+      "O'chirish hisobi: standart tugma 'Bekor qilish', oyna yoyilganicha")
+QTest.keyClick(_pbx, Qt.Key.Key_Return)
+pump(50)
+check(win._power_box is None and not _pw, "O'chirish hisobi: Enter kompyuterni o'chirmaydi")
+ctx.settings.set("after_all", "shutdown")
+win._maybe_power_action()
+_real_proc = ctx.manager._processor
+ctx.manager._processor = lambda *a, **k: (time.sleep(3), _real_proc(*a, **k))[1]
+win.download([_Tr("pwr1", "Yangi", ["A"])], "Yangi", False, False, True)
+wait(lambda: win._power_box is None, 5, "power cancelled")
+check(win._power_box is None and ctx.manager.active() and not _pw, "O'chirish hisobi: yangi yuklash qo'shilsa bekor bo'ladi")
+wait(lambda: not ctx.manager.active(), 15, "pwr1")
+ctx.manager._processor = _real_proc
+win.power_runner = None
+win.showNormal()
+pump(50)
+
+# havolalar
+_lp, _an = win.links, _LPmedia.analyze
+
+
+def _slow_an(u):
+    time.sleep(0.6 if u.endswith("two") else 0.02)
+    return _an("https://www.youtube.com/watch?v=" + u[-3:])
+
+
+_LPmedia.analyze = _slow_an
+win.show_page(LINKS)
+_rows = lambda: _lp.panel.model.rows  # noqa: E731
+_lp.input.setPlainText("https://x.example/two")
+_lp.analyze()
+_lp._clear()
+pump(900)
+check(not _rows() and _lp.btn_analyze.isEnabled(), "Havolalar: tahlil paytida 'Tozalash' - natija qaytib tushmaydi")
+_lp.input.setPlainText("https://x.example/one https://x.example/two")
+_lp.analyze()
+wait(lambda: len(_rows()) == 1, 5, "link one")
+_lp.panel.model.toggle(0)
+wait(lambda: len(_rows()) == 2, 5, "link two")
+check([x.checked for x in _rows()] == [False, True], "Havolalar: olib tashlangan belgi keyingi natijada qaytmaydi")
+_LPmedia.analyze = _an
+ctx.settings.set("hide_versions_default", True)
+from ui.links_page import LinksPage as _LPg  # noqa: E402
+_lp2 = _LPg(win)
+_lp2.panel.set_tracks([_LPmedia.media_from_info({"id": "q", "title": "Song (Remix)", "channel": "K", "ie_key": "Youtube", "url": "u"})])
+check(len(_lp2.panel.model.rows) == 1, "Havolalar: remiks yashirin filtr sababli yo'qolib qolmaydi")
+ctx.settings.set("hide_versions_default", False)
+_lp2.deleteLater()
+
+# qidiruv va davlat xatosi: eski natijalar yangi nom ostida qolmaydi
+_sp = win.search_page
+win.search.setText("aaa")
+win._do_search()
+wait(lambda: _sp.panel.model.rows, 5, "search aaa")
+FakeYTMusic.fail = RuntimeError("timed out")
+win.search.setText("bbb")
+win._do_search()
+check(not _sp.panel.model.rows and "bbb" in _sp.h1.text(), "Qidiruv: yangi so'rovda eski natijalar darhol tozalanadi")
+wait(lambda: _sp.btn_retry.isVisible(), 5, "search error")
+check(_sp.btn_retry.isVisible() and not _sp.panel.model.rows, "Qidiruv: xatoda xabar va qayta urinish")
+win.show_page(HOME)
+_cc = "KZ" if win.home.country != "KZ" else "RU"
+pick(win.home.cmb_country, _cc)
+wait(lambda: win.home.btn_retry.isVisible(), 5, "home error")
+check(win.home.btn_retry.isVisible() and not win.home.artists.isVisible(), "Bosh sahifa: xatoda boshqa davlat artistlari qolmaydi")
+FakeYTMusic.fail = None
+win.home.btn_retry.click()
+wait(lambda: win.home.panel.model.rows, 5, "home retry")
+
+# yangilanishlar
+import app.updater as _upd  # noqa: E402
+
+
+def _bad_upd(progress=None):
+    raise RuntimeError("timed out")
+
+
+_old_upd, _upd.update = _upd.update, _bad_upd
+win.update_bar.show_offer("e")
+win.update_bar.btn_update.click()
+_msg = t("upd_fail", e=_friendly(RuntimeError("timed out")))
+wait(lambda: win.update_bar.text.text() == _msg, 5, "ytdlp fail")
+check(win.update_bar.btn_update.isEnabled() and win.update_bar.text.text() == _msg,
+      "yt-dlp yangilanmadi: panelda xato va tugma yana ishlaydi")
+_upd.update = _old_upd
+from ui.app_update import APPLY_FAILED as _AF, AVAILABLE as _AV, IDLE as _ID, LATEST as _LT, READY as _RD, AppUpdate as _AU  # noqa: E402
+_au, _sg = _AU(ctx.settings, supported=True), win.settings_page
+ctx.settings.set("app_update_last_check", 0.0)
+_due = {}
+for _st in (_ID, _LT, _RD, _AV):
+    _au.state = _st
+    _due[_st] = _au.due()
+check(_due == {_ID: True, _LT: True, _RD: False, _AV: False}, f"Yangilanish: 24 soatdan keyin yana tekshiriladi {_due}")
+ctx.settings.set("app_update_last_check", time.time())
+check(not _au.due(), "Yangilanish: hozirgina tekshirilgan bo'lsa qayta so'ralmaydi")
+_old_au, _sg.app_update, _restarts = _sg.app_update, _au, []
+_au.state = _AF
+_au.changed.connect(_sg._app_changed)
+_au.changed.emit()
+ctx.restart = lambda: _restarts.append(1)
+check(_sg.btn_app.text() == t("app_retry_btn") and _sg.btn_app.isEnabled(), "Sozlamalar: qo'llanmagan yangilanish - 'Qayta urinish'")
+_sg.btn_app.click()
+check(_restarts == [1], "Sozlamalar: 'Qayta urinish' dasturni qayta ochadi")
+win._force_close = False
+del ctx.restart
+_au.changed.disconnect(_sg._app_changed)
+_sg.app_update = _old_au
+_sg._app_changed()
+
+# oynalar xotirada qolmaydi, hisobot yuborilayotganda Esc
+for _open in (win.open_about, win.open_report):
+    _d = _open()
+    pump(30)
+    QTimer.singleShot(0, _d.reject)          # foydalanuvchi yopgandek (hodisalar siklidan)
+    pump(100)
+    check(not _sh.isValid(_d), f"{type(_d).__name__}: yopilgach o'chadi")
+_real_send, _real_can = _rep.send, _rep.can_send_now
+_rep.send, _rep.can_send_now = (lambda *a, **k: (time.sleep(0.6), "sent")[1]), lambda: 0
+_d = win.open_report()
+_d.text.setPlainText("xato")
+_d.btn_send.click()
+pump(50)
+_d.reject()
+pump(100)
+check(_sh.isValid(_d), "Hisobot: yuborilayotganda Esc - oyna hali o'chmaydi")
+wait(lambda: not _sh.isValid(_d), 5, "report sent")
+check(not _sh.isValid(_d) and win.toast_w.text() == t("report_sent"), "Hisobot: yuborilgach xabar chiqadi, oyna o'chadi")
+_rep.send, _rep.can_send_now = _real_send, _real_can
+
+# rasm qayta so'raladi; yo'q papka
+_ilo = ImageLoader.instance()
+_ilo.hook, _ilo.RETRY_S = (lambda u: None), 0.2
+_first = _ilo.get("zz")
+_ilo.hook = fake_pix
+_second = _ilo.get("zz")
+time.sleep(0.25)
+check(_first is None and _second is None and _ilo.get("zz") is not None, "Muqova: ochilmagani birozdan keyin qayta so'raladi")
+del _ilo.RETRY_S
+_dir = ctx.settings.get("download_dir")
+with open(os.path.join(TMP, "fayl"), "w") as _f:
+    _f.write("x")
+ctx.settings.set("download_dir", os.path.join(TMP, "fayl", "ichida"))
+win.downloads.btn_folder.click()
+check(win.toast_w.isVisible() and win.toast_w.text() != t("report_sent"), "Papkani ochish: papka yaratib bo'lmasa xabar chiqadi")
+ctx.settings.set("download_dir", _dir)
+
+
+class _FakeLogin:
+    n = 0
+
+    def cancel(self):
+        self.n += 1
+
+
+ctx.yt_login = _FakeLogin()
+
 import ui.main_window as _mwm  # noqa: E402
 _mwm.ask = lambda *a: True   # yuklashlar bo'lsa so'raladi - sinovda "Ha"
 win.quit_app()
 pump(50)
 check(getattr(win, "_closing", False) and not win.isVisible() and not win.bg.active,
       "Dasturdan chiqish: oyna to'liq yopildi (fonga emas)")
+check(ctx.yt_login.n == 1, "Dasturdan chiqish: YouTube'ga kirish kutilayotgan bo'lsa bekor qilinadi")
 print(f"\n{len(CHECKS) - len(FAILS)}/{len(CHECKS)} tekshiruv o'tdi. Skrinshotlar: {SHOTS}")
 sys.exit(1 if FAILS else 0)

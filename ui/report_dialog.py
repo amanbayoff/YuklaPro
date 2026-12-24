@@ -110,6 +110,7 @@ class ReportDialog(QDialog):
         if not report.has_log():
             self.btn_log.setToolTip(t("log_empty"))
         self.result_state = ""
+        self.finished.connect(self._closed)
         self.resize(px(540), px(600))
 
     def submit(self, with_log: bool):
@@ -196,6 +197,10 @@ class ReportDialog(QDialog):
             b.setEnabled(not on)
         if not on:
             self.btn_log.setEnabled(report.has_log())
+
+    def _closed(self, _r):
+        if self.btn_cancel.isEnabled():      # yuborilayotgan paytda (Esc) - _done dagi accept() dan keyin
+            self.deleteLater()
 
     def _done(self, state):
         self.result_state = state

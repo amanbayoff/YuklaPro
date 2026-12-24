@@ -7,6 +7,7 @@ internet yo'q bo'lsa, hisobot `%APPDATA%\\YuklaPro\\reports_outbox` ga tushadi v
 from __future__ import annotations
 
 import base64
+import contextlib
 import os
 import platform
 import re
@@ -208,19 +209,28 @@ def send(name: str, text: str, include_log: bool, lang: str = "uz", contact: str
     images = list(images)[:MAX_IMAGES]
     path, body = build(name, text, include_log, lang, contact, len(images))
     _last_send = time.time()
-    tok = token()
-    if not tok:
-        _save_outbox(path, body, images)
-        return "queued"
+    unsaved = None
     try:
-        for ip, data in zip(image_paths(path, len(images)), images):   # avval rasmlar, keyin matn
-            _upload(ip, data, tok)
-        _upload(path, body, tok)
-    except Exception:  # noqa: BLE001 - tarmoq yoki GitHub: keyinroq qayta urinamiz
-        _save_outbox(path, body, images)
-        return "queued"
-    flush_outbox()
-    return "sent"
+        _save_outbox(path, body, images)       # avval diskka: yuborilayotganda dastur yopilsa ham hisobot yo'qolmaydi
+    except OSError as e:
+        unsaved = e
+    tok = token()
+    if tok:
+        try:
+            for ip, data in zip(image_paths(path, len(images)), images):   # avval rasmlar, keyin matn
+                _upload(ip, data, tok)
+            _upload(path, body, tok)
+        except Exception:  # noqa: BLE001 - tarmoq yoki GitHub: keyinroq qayta urinamiz
+            pass
+        else:
+            for p in (*image_paths(path, len(images)), path):
+                with contextlib.suppress(OSError):
+                    os.remove(os.path.join(outbox_dir(), p.rsplit("/", 1)[-1]))
+            flush_outbox()
+            return "sent"
+    if unsaved is not None:
+        raise unsaved
+    return "queued"
 
 
 def pending() -> int:

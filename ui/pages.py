@@ -223,6 +223,7 @@ class HomePage(ScrollPage):
     def _failed(self, req, err):
         if req != self._req:
             return
+        self.artists.set_items([])       # boshqa davlatning artistlari qolib ketmasin
         self.show_error(friendly(err))
 
     def _download(self, tracks, zip_, num, force):
@@ -259,6 +260,8 @@ class SearchPage(ScrollPage):
         self._req += 1
         req = self._req
         self.h1.setText(f"“{query}”")
+        self.artists.set_items([])       # yangi so'rov nomi ostida eski natijalar turmasin
+        self.panel.set_tracks([])
         self.show_loading(t("searching"))
         run_async(self.ctx.ytm.search, query,
                   on_done=lambda r, q=req: self._loaded(q, r),

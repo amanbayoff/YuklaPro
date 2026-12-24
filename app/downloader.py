@@ -1249,13 +1249,13 @@ class DownloadManager(QObject):
                     continue
                 if err is not None:
                     it.status, it.message = ST_ERR, friendly(err)
-                    log_error(it.track.video_id, err)
                     if is_outdated(err) and not outdated_sent[0]:
                         outdated_sent[0] = True
                         self.ytdlp_outdated.emit(it.message)
                     elif needs_login(err) and not login_sent[0]:
                         login_sent[0] = True
                         self.login_needed.emit(it.track.title or "")
+                    log_error(it.track.video_id, err)
                 return
 
         live = 0                 # ishlayotgan qo'shiqlar (yuklanayotgan + kodlanayotgan)

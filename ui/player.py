@@ -6,7 +6,7 @@ from dataclasses import asdict
 
 from PySide6.QtCore import QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QPainter
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QSlider, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QSlider, QStyle, QVBoxLayout, QWidget
 
 from app.errors import friendly
 from app.i18n import t
@@ -51,6 +51,17 @@ class Cover(QWidget):
                    self.width() * 0.17)
 
 
+class SeekSlider(QSlider):
+    """Vaqt chizig'i: chiziqning istalgan joyi bosilsa dastak o'sha yerga keladi (Qt'da faqat bir qadam siljiydi)."""
+
+    def mousePressEvent(self, e):
+        if e.button() == Qt.MouseButton.LeftButton:
+            h = self.style().pixelMetric(QStyle.PixelMetric.PM_SliderLength, None, self)
+            self.setSliderPosition(QStyle.sliderValueFromPosition(
+                self.minimum(), self.maximum(), int(e.position().x()) - h // 2, self.width() - h))
+        super().mousePressEvent(e)
+
+
 class MiniPlayer(QFrame):
     playing_changed = Signal(str)  # video_id yoki ""
     engine_factory = None          # testlar uchun: soxta dvigatel (StreamAudio o'rniga)
@@ -85,7 +96,7 @@ class MiniPlayer(QFrame):
             set_icon(b, 20)
             b.setToolTip(t(key))
             b.setAccessibleName(t(key))
-        self.pos = QSlider(Qt.Orientation.Horizontal)
+        self.pos = SeekSlider(Qt.Orientation.Horizontal)
         self.pos.setRange(0, 0)
         self.time = label("0:00 / 0:00", "Small")
         self.btn_dl = button(t("player_download"), "Primary", "download", t("player_download"))
@@ -140,6 +151,11 @@ class MiniPlayer(QFrame):
         self.btn_dl.clicked.connect(self.download_requested)
         self.pos.sliderPressed.connect(lambda: setattr(self, "_seeking", True))
         self.pos.sliderReleased.connect(self._seek)
+        self._seek_t = QTimer(self)        # klaviatura/g'ildirak: qadamlar tugagach bir marta o'tkaziladi
+        self._seek_t.setSingleShot(True)
+        self._seek_t.setInterval(250)
+        self._seek_t.timeout.connect(lambda: self.pos.isSliderDown() or self._seek())
+        self.pos.actionTriggered.connect(self._nudged)
         self.vol.valueChanged.connect(self._on_vol)
         self._update_buttons()
 
@@ -194,6 +210,7 @@ class MiniPlayer(QFrame):
             self.queue = list({x.video_id: x for x in queue if getattr(x, "kind", "") != "image"}.values())
         self.current = tr
         self._start = start
+        self._drop_nudge()
         self._req += 1
         self._playing = True               # tugma darhol "pauza" ko'rinadi; holat dvigateldan keladi
         self._dur = 0
@@ -281,6 +298,8 @@ class MiniPlayer(QFrame):
         if self.engine is not None:
             self.engine.stop()
         self._start = 0
+        self._drop_nudge()
+        self._req += 1             # xatodan keyin kutilayotgan "keyingisiga o'tish" ham bekor
         self.spin.stop()
         self._playing = False
         self._update_buttons()
@@ -396,7 +415,19 @@ class MiniPlayer(QFrame):
         else:
             self._failed_n = 0         # foydalanuvchi yana ▶ bossa, hisob boshidan
 
+    def _nudged(self, _action):
+        if not self.pos.isSliderDown():
+            self._seeking = True
+            self._seek_t.start()
+
+    def _drop_nudge(self):
+        """Qo'shiq almashdi yoki to'xtadi: kutilayotgan strelka surishi yangisiga qo'llanmasin."""
+        if self._seek_t.isActive():
+            self._seek_t.stop()
+            self._seeking = self.pos.isSliderDown()
+
     def _seek(self):
+        self._seek_t.stop()
         self._seeking = False
         if self.engine is not None and self.engine.vid:
             self.engine.seek(self.pos.value())

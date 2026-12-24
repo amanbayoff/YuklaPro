@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QComboBox, QFile
                                QProgressBar, QTreeWidget, QTreeWidgetItem,
                                QVBoxLayout, QWidget)
 
+from app.errors import friendly
 from app.i18n import t
 from app.rate import fmt_eta, fmt_size, fmt_speed
 from app.models import ST_CANCEL, ST_DONE, ST_ERR, ST_FINAL, ST_NET, ST_PAUSE, ST_PENDING, ST_RUN, ST_SKIP, ST_WAIT
@@ -368,14 +369,14 @@ class DownloadsPage(ScrollPage):
         self.btn_pause_all.clicked.connect(self.manager.pause_all)
         self.btn_resume_all.clicked.connect(self.manager.resume_all)
         self.btn_clear.clicked.connect(self._clear_finished)
-        self.btn_folder.clicked.connect(lambda: open_folder(self._ensure_dir()))
+        self.btn_folder.clicked.connect(self._open_dir)
         self.btn_clear_hist.clicked.connect(self._clear_history)
 
         self.manager.batch_added.connect(self._added)
         self.manager.item_changed.connect(self._item)
         self.manager.batch_changed.connect(self._batch)
         self.manager.batch_finished.connect(self._batch)
-        self.manager.batch_finished.connect(lambda _bid: self.sort_key() in ("big", "small") and self._resort())
+        self.manager.batch_finished.connect(self._batch_done)
         self.manager.history_changed.connect(self.refresh_history)
         self._hist_stale = True
         for b in self.manager.batches:
@@ -397,10 +398,14 @@ class DownloadsPage(ScrollPage):
     def _fit(self):
         self.hist.setColumnWidth(3, self.width() * 3 // 10)
 
-    def _ensure_dir(self):
+    def _open_dir(self):
         d = self.manager.out_dir()
-        os.makedirs(d, exist_ok=True)
-        return d
+        try:
+            os.makedirs(d, exist_ok=True)
+        except OSError as e:               # disk uzilgan yoki ruxsat yo'q
+            self.ctx.toast(friendly(e), error=True)
+            return
+        open_folder(d)
 
     def _show_dir(self):
         d = self.manager.out_dir()
@@ -487,6 +492,10 @@ class DownloadsPage(ScrollPage):
         c = self.cards.get(bid)
         if c:
             c.update_batch()
+
+    def _batch_done(self, _bid):
+        if self.sort_key() in ("big", "small"):
+            self._resort()
 
     def _cancel_all(self):
         if ask(self, t("cancel_all"), t("cancel_all_q")):

@@ -661,6 +661,7 @@ class SettingsPage(ScrollPage):
                 return
             msg = t("upd_latest", v=ver)
             self.lbl_upd.setText(msg)
+            self.ctx.update_bar.show_progress(msg, busy=False)
             if not silent:
                 self.ctx.toast(msg)
 
@@ -669,6 +670,7 @@ class SettingsPage(ScrollPage):
             self.btn_upd.setEnabled(True)
             msg = t("upd_fail", e=friendly(e))
             self.lbl_upd.setText(msg)
+            self.ctx.update_bar.show_progress(msg, busy=False)
             if not silent:
                 self.ctx.toast(msg, error=True)
 
@@ -724,24 +726,26 @@ class SettingsPage(ScrollPage):
             self._cookie_hint()
 
     def _app_changed(self):
-        from .app_update import AVAILABLE, CHECKING, DOWNLOADING, READY
+        from .app_update import APPLY_FAILED, AVAILABLE, CHECKING, DOWNLOADING, READY
         au = self.app_update
         state = au.state if au else ""
         if state == AVAILABLE:
             self.btn_app.setText(t("upd_btn"))
         elif state == READY:
             self.btn_app.setText(t("restart_btn"))
+        elif state == APPLY_FAILED:
+            self.btn_app.setText(t("app_retry_btn"))
         else:
             self.btn_app.setText(t("app_check"))
         self.btn_app.setEnabled(bool(au and au.supported) and state not in (CHECKING, DOWNLOADING))
         self.lbl_app.setText(au.text() if au else t("app_dev"))
 
     def _app_clicked(self):
-        from .app_update import AVAILABLE, READY
+        from .app_update import APPLY_FAILED, AVAILABLE, READY
         au = self.app_update
         if au.state == AVAILABLE:
             au.download()
-        elif au.state == READY:
+        elif au.state in (READY, APPLY_FAILED):
             self.ctx.restart_app()
         else:
             au.check(silent=False)

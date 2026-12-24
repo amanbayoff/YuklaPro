@@ -83,7 +83,8 @@ class AppUpdate(QObject):
 
     def due(self) -> bool:
         """Avtomatik tekshirish vaqti keldimi (har 24 soatda)."""
-        return (self.supported and bool(self.settings.get("check_app_update")) and self.state == IDLE
+        return (self.supported and bool(self.settings.get("check_app_update"))
+                and self.state in (IDLE, LATEST, ERROR)
                 and time.time() - float(self.settings.get("app_update_last_check") or 0) >= 24 * 3600)
 
     def _set(self, state):
