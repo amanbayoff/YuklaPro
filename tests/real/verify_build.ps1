@@ -3,7 +3,7 @@
 param([string]$Tag = "x")
 # build.bat -> selftest (papka + portable) -> installer jim o'rnatish -> o'rnatilgan selftest -> o'chirish
 $ErrorActionPreference = "Continue"
-$proj = "D:\Claude\YuklaPro"
+$proj = (Resolve-Path "$PSScriptRoot\..\..").Path
 $s = "$env:TEMP\yuklapro-test"
 Set-Location $proj
 $sw = [Diagnostics.Stopwatch]::StartNew()

@@ -4,7 +4,7 @@
 # -> ochilish vaqti -> autostart yozuvi -> o'chirish. Foydalanuvchining haqiqiy APPDATA siga tegmaydi (alohida papka).
 $ErrorActionPreference = "Continue"
 $s = "$env:TEMP\yuklapro-test"
-$proj = "D:\Claude\YuklaPro"
+$proj = (Resolve-Path "$PSScriptRoot\..\..").Path
 $d = "$s\upg"; $ta = "$s\upg_appdata"
 Remove-Item $d, $ta -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force "$ta\YuklaPro" | Out-Null
