@@ -36,8 +36,8 @@ def guard(fn):
 """
 
 
-def _run(tmp_path, code, *args, timeout=120):
-    env = dict(os.environ, APPDATA=str(tmp_path / "a"), LOCALAPPDATA=str(tmp_path / "l"), QT_QPA_PLATFORM="offscreen",
+def _run(tmp_path, code, *args, timeout=120, platform="offscreen"):
+    env = dict(os.environ, APPDATA=str(tmp_path / "a"), LOCALAPPDATA=str(tmp_path / "l"), QT_QPA_PLATFORM=platform,
                MUSICYUKLA_NO_FIRSTRUN="1", MUSICYUKLA_RUN_KEY=r"Software\YuklaProTest\Run", PYTHONIOENCODING="utf-8")
     r = subprocess.run([sys.executable, "-c", HEAD + code, *args], capture_output=True, text=True, timeout=timeout,
                        encoding="utf-8", errors="replace", cwd=ROOT, env=env)
@@ -93,6 +93,7 @@ def step():
     keys.pressed.connect(seen.append)
     if os.name == 'nt':                      # ko'rinmas oynaga kelgan WM_HOTKEY
         import ctypes
+        assert ctypes.windll.user32.IsWindow(ctypes.c_void_p(keys._hwnd))
         ctypes.windll.user32.PostMessageW(ctypes.c_void_p(keys._hwnd), 0x0312, ctypes.c_void_p(0x5950), None)
         end = time.time() + 5
         while not seen and time.time() < end:
@@ -104,7 +105,7 @@ QApplication.exec = staticmethod(lambda *a: (QTimer.singleShot(300, step), real_
 sys.argv.append('--minimized')
 import main
 main.main()
-""")
+""", platform="windows" if os.name == "nt" else "offscreen")     # offscreen'da haqiqiy HWND yo'q
     assert "OK" in r.stdout, r.stderr[-2500:]
 
 
