@@ -10,10 +10,6 @@ LEGACY_NAME = "MusicYukla"  # 1.3.x gacha: sozlamalar shu papkalarda edi (migrat
 APP_VERSION = "1.8.0"
 
 
-def is_frozen() -> bool:
-    return bool(getattr(sys, "frozen", False))
-
-
 def bundle_dir() -> str:
     """PyInstaller ichidagi papka yoki loyiha ildizi."""
     return getattr(sys, "_MEIPASS", os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -48,7 +44,7 @@ def append_log(text: str) -> None:
         log = os.path.join(data_dir(), "error.log")
         if os.path.isfile(log) and os.path.getsize(log) > 1_000_000:
             os.remove(log)
-        with open(log, "a", encoding="utf-8") as f:
+        with open(log, "a", encoding="utf-8", errors="replace") as f:
             f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + f"[{APP_VERSION}] " + text.rstrip() + "\n")
     except OSError:
         pass
@@ -161,12 +157,31 @@ def setup_ytdlp_path() -> str:
     u chetga olinadi va ichki versiya ishlatiladi. Qaytaradi: 'updated' yoki 'bundled'.
     """
     zpath = ytdlp_update_zip()
+    if os.path.isfile(zpath + ".new"):       # ishlab turganda yuklangan yangilanish (updater.update)
+        try:
+            os.replace(zpath + ".new", zpath)
+        except OSError:
+            pass
     if not os.path.isfile(zpath):
         return "bundled"
     sys.path.insert(0, zpath)
+    # shu fayl shu dastur versiyasida bir marta sinalgan bo'lsa, qayta import qilinmaydi (ochilish ~0.5 s tezroq)
+    st, mark = os.stat(zpath), zpath + ".ok"
+    stamp = f"{APP_VERSION} {st.st_size} {st.st_mtime_ns}"
+    try:
+        with open(mark, encoding="utf-8") as f:
+            if f.read() == stamp:
+                return "updated"
+    except (OSError, ValueError):
+        pass
     try:
         import yt_dlp  # noqa: F401
         import yt_dlp.version  # noqa: F401
+        try:
+            with open(mark, "w", encoding="utf-8") as f:
+                f.write(stamp)
+        except OSError:
+            pass
         return "updated"
     except Exception:
         sys.path.remove(zpath)

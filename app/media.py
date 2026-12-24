@@ -39,9 +39,7 @@ class Media(Track):
     kind: str = "video"       # video | audio | image
     extractor: str = ""
     uploader: str = ""
-    channel_id: str = ""
     view_count: int = 0
-    duration_s: int = 0
     timestamp: int = 0
     image_url: str = ""
     playlist: str = ""
@@ -178,8 +176,7 @@ def media_from_info(info: dict, playlist: str = "") -> Media | None:
     m = Media(video_id=base, title=str(title), artists=[uploader] if uploader else [],
               thumb=thumb, cover=thumb, views="", duration=fmt_duration(info.get("duration") or 0),
               is_video=False, source="link", url=url, base=base, kind=kind, extractor=extractor,
-              uploader=uploader, channel_id=info.get("channel_id") or "",
-              view_count=int(info.get("view_count") or 0), duration_s=int(info.get("duration") or 0),
+              uploader=uploader, view_count=int(info.get("view_count") or 0),
               timestamp=int(ts or 0), playlist=playlist,
               image_url=(info.get("url") if kind == "image" and info.get("url") else thumb))
     m.views = fmt_count(m.view_count)
@@ -233,6 +230,31 @@ def _og_image(url: str) -> dict | None:
             "uploader": host}
 
 
+INFO_TTL = 1800      # YouTube havolalari ~6 soat yashaydi; yarim soatdan keyin baribir qayta tahlil qilinadi
+_analyzed: dict[str, tuple[float, dict]] = {}   # base -> (vaqt, yt-dlp javobi)
+
+
+def _remember(base: str, info: dict) -> None:
+    """Hozirgina tahlil qilingan YouTube videosi: yuklashda ikkinchi marta tahlil qilinmaydi (~5-10 s tejaladi)."""
+    import yt_dlp
+    info = {k: v for k, v in info.items() if k not in ("automatic_captions", "subtitles", "heatmap")}
+    while len(_analyzed) >= 20:
+        _analyzed.pop(next(iter(_analyzed)), None)
+    _analyzed[base] = (time.time(), yt_dlp.YoutubeDL.sanitize_info(info, True))
+
+
+def _fetch(ydl, m: Media, cancel) -> None:
+    ts, info = _analyzed.pop(m.base, (0, None))
+    if info and time.time() - ts < INFO_TTL:
+        try:
+            ydl.process_ie_result(info, download=True)
+            return
+        except Exception:  # noqa: BLE001 - havola eskirgan bo'lishi mumkin: quyida odatdagidek qayta olinadi
+            if cancel is not None and cancel.is_set():
+                raise
+    ydl.extract_info(m.url, download=True)
+
+
 def analyze(url: str) -> dict:
     """Qaytaradi: {"title", "items": [Media], "playlist": bool}."""
     import yt_dlp
@@ -268,6 +290,8 @@ def analyze(url: str) -> dict:
         raise RuntimeError("no media")
     if m.kind == "image" and not m.image_url:
         m.image_url = _best_thumb(info)
+    if m.extractor == "youtube" and info.get("formats"):
+        _remember(m.base, info)
     return {"title": m.title, "items": [m], "playlist": False}
 
 
@@ -330,7 +354,8 @@ def process_media(m: Media, dest_dir: str, *, kbps: int = 320, number: int | Non
                   workdir: str | None = None, normalize: bool = False) -> tuple[str, bool]:
     """workdir berilsa (navbat elementi papkasi): .part dan davom etadi, xatoda chala fayllar qoladi.
     normalize: audio rejimida ikki o'tishli loudnorm (videolarga qo'llanmaydi)."""
-    from .downloader import Cancelled, encode_audio, fetch_cover, write_audio_tags
+    from .downloader import (Cancelled, claim_path, encode_audio, fetch_cover, fit_name, network_done, place,
+                             write_audio_tags)
     import yt_dlp
 
     o = m.opts or {}
@@ -397,7 +422,7 @@ def process_media(m: Media, dest_dir: str, *, kbps: int = 320, number: int | Non
             from .downloader import rate_tracked
             with rate_tracked(ydl_o), yt_dlp.YoutubeDL(ydl_o) as ydl:
                 try:
-                    ydl.extract_info(m.url, download=True)
+                    _fetch(ydl, m, cancel)
                 except Exception as e:
                     if cancel is not None and cancel.is_set():
                         raise Cancelled() from e
@@ -421,6 +446,7 @@ def process_media(m: Media, dest_dir: str, *, kbps: int = 320, number: int | Non
             if mode == "audio" and (afmt == "mp3" or normalize):
                 # o'zimiz o'giramiz (tenglash bilan), teglar va muqova mutagen orqali
                 p(0.86)
+                network_done(progress)
                 conv = os.path.join(work, "conv")  # uzilsa faqat konvertatsiya qayta bajariladi
                 os.makedirs(conv, exist_ok=True)
                 from .downloader import _AUDIO_CODECS
@@ -434,16 +460,16 @@ def process_media(m: Media, dest_dir: str, *, kbps: int = 320, number: int | Non
                 src = out
         p(0.97)
         ext = os.path.splitext(src)[1].lower() or ".bin"
-        name = make_filename(artist, title, number, width=width, max_len=max_len, translit=translit, ext=ext)
-        final = os.path.join(dest_dir, name)
+        name = make_filename(artist, title, number, width=width, max_len=fit_name(dest_dir, max_len),
+                             translit=translit, ext=ext)
+        final = claim_path(os.path.join(dest_dir, name), m.key)
         from .downloader import resolve_existing
         final, skip = resolve_existing(final, force, "rename")
         if skip:
             p(1.0)
             ok = True
             return final, False
-        shutil.move(src, final + ".part")
-        os.replace(final + ".part", final)
+        place(src, claim_path(final, m.key))
         p(1.0)
         ok = True
         return final, True

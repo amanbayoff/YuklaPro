@@ -7,6 +7,7 @@ from __future__ import annotations
 import contextlib
 import itertools
 import os
+import re
 import shutil
 import subprocess
 import threading
@@ -21,7 +22,7 @@ from .errors import UserError, friendly, is_network, is_outdated, is_throttle, n
 from .i18n import t
 from .models import (ST_CANCEL, ST_DONE, ST_ERR, ST_FINAL, ST_NET, ST_PAUSE, ST_PENDING, ST_RUN, ST_SKIP,
                      ST_WAIT, Track)
-from .paths import cache_dir, find_tool, subprocess_flags
+from .paths import append_log, cache_dir, find_tool, subprocess_flags
 from .rate import RateMeter, report_bytes
 from .textutil import cyr_to_lat, make_filename, sanitize_filename
 
@@ -77,6 +78,8 @@ def rate_tracked(opts: dict):
     try:
         yield opts
     finally:
+        from .cookies import drop_copy
+        drop_copy(opts.get("cookiefile"))       # shu oqim uchun olingan nusxa (YoutubeDL allaqachon yopilgan)
         with _live_lock:
             for i, o in enumerate(_live_opts):
                 if o is opts:
@@ -95,6 +98,36 @@ def resolve_existing(final: str, force: bool, default: str) -> tuple[str, bool]:
     if mode == "rename":
         return unique_path(final), False
     return final, False  # overwrite: os.replace eski faylni almashtiradi
+
+
+_claims: dict[str, str] = {}      # shu seansda egallangan yo'l -> qo'shiq kaliti
+
+
+def claim_path(final: str, key: str) -> str:
+    """Nomi bir xil, lekin boshqa qo'shiqlar (parallel yoki ketma-ket) bir-birining ustiga yozilmasin yoki "bor" deb
+    o'tkazilmasin: ikkinchisiga "nom (2)" beriladi. O'sha qo'shiqning o'zi doim o'z nomini oladi."""
+    base, ext = os.path.splitext(final)
+    for i in itertools.count(1):
+        cand = final if i == 1 else f"{base} ({i}){ext}"
+        if _claims.setdefault(os.path.normcase(cand), key) == key:      # setdefault atomik
+            return cand
+
+
+def fit_name(dest_dir: str, max_len: int) -> int:
+    """Windows'da to'liq yo'l 260 belgidan oshmasin (" (2)", ".mp3", ".part" uchun ham joy qoladi)."""
+    return max_len if os.name != "nt" else max(20, min(max_len, 235 - len(os.path.abspath(dest_dir))))
+
+
+def place(src: str, final: str) -> None:
+    """Tayyor faylni joyiga qo'yadi. Xatoda (disk to'ldi, fayl band) foydalanuvchi papkasida chala fayl qolmaydi."""
+    tmp = final + ".part"
+    try:
+        shutil.move(src, tmp)
+        os.replace(tmp, final)
+    except OSError:
+        with contextlib.suppress(OSError):
+            os.remove(tmp)
+        raise
 
 
 def ytdlp_base_opts() -> dict:
@@ -159,7 +192,8 @@ def fetch_audio(video_id: str, workdir: str, cancel: threading.Event | None = No
     # havola olinadi - eskirgan havola muammo emas); tugallangan fayl bo'lsa qayta yuklanmaydi.
     opts.update({
         "format": "bestaudio/best",
-        "outtmpl": os.path.join(workdir, "%(id)s.%(ext)s"),
+        # format nomda: keyingi urinishda boshqa format tanlansa, uning davomi eski .part ga ulanib qolmasin
+        "outtmpl": os.path.join(workdir, "%(id)s.%(format_id)s.%(ext)s"),
         "progress_hooks": [hook], "overwrites": False, "continuedl": True,
     })
     with rate_tracked(opts), yt_dlp.YoutubeDL(opts) as ydl:
@@ -224,7 +258,6 @@ LOUD_I, LOUD_TP, LOUD_LRA = -14.0, -1.0, 11.0
 def measure_loudness(src: str, cancel: threading.Event | None = None) -> dict:
     """1-o'tish: EBU R128 integrated loudness (LUFS), true peak, LRA va threshold.
     ebur128 filtri loudnorm ning o'lchov o'tishidan ~5 barobar tez va bir xil qiymat beradi (o'lchandi)."""
-    import re
     ff = _ffmpeg()
     cmd = [ff, "-hide_banner", "-nostats", "-threads", "1", "-i", src, "-vn", "-map", "0:a:0",
            "-af", "ebur128=peak=true:framelog=quiet", "-f", "null", "-"]
@@ -357,6 +390,18 @@ def fetch_cover(urls: list[str], size: int = 500) -> bytes | None:
     return None
 
 
+def fetch_cover_async(urls: list[str]):
+    """Muqovani fonda oladi (qo'shiq yuklanayotganda). Qaytaradi: natijani kutib beruvchi funksiya."""
+    out = []
+    th = threading.Thread(target=lambda: out.append(fetch_cover(urls)), daemon=True, name="cover")
+    th.start()
+
+    def result() -> bytes | None:
+        th.join()
+        return out[0] if out else None
+    return result
+
+
 def write_tags(path: str, title: str, artist: str, album: str, cover: bytes | None,
                track_no: int | None = None, total: int | None = None, v1: bool = False) -> None:
     from mutagen.id3 import APIC, ID3, TALB, TIT2, TPE1, TPE2, TRCK, ID3NoHeaderError
@@ -448,15 +493,16 @@ def process_track(track: Track, dest_dir: str, *, kbps: int = 320, number: int |
     title = track.file_title
     if translit:
         artist, title = cyr_to_lat(artist), cyr_to_lat(title)
-    fname = make_filename(artist, title, number, width=width, max_len=max_len, translit=translit)
+    fname = make_filename(artist, title, number, width=width, max_len=fit_name(dest_dir, max_len), translit=translit)
     os.makedirs(dest_dir, exist_ok=True)
-    final = os.path.join(dest_dir, fname)
+    final = claim_path(os.path.join(dest_dir, fname), track.key)
     if os.path.isfile(final) and os.path.getsize(final) <= 10_000:
         pass  # chala/buzuq qoldiq: ustiga yoziladi
     else:
         final, skip = resolve_existing(final, force, "skip")
         if skip:
             return final, False
+        final = claim_path(final, track.key)
 
     own = workdir is None
     work = workdir or os.path.join(cache_dir(), "work", f"{track.video_id}-{uuid.uuid4().hex[:6]}")
@@ -468,7 +514,12 @@ def process_track(track: Track, dest_dir: str, *, kbps: int = 320, number: int |
                 progress(0.02 + 0.80 * x)
         p_dl.bytes = getattr(progress, "bytes", None)
 
+        covers = [track.cover]
+        if "i.ytimg.com" in (track.cover or ""):
+            covers = [f"https://i.ytimg.com/vi/{track.video_id}/maxresdefault.jpg", track.cover]
+        cover_ready = fetch_cover_async(covers)
         src, info = fetch_audio(track.video_id, work, cancel, p_dl)
+        network_done(progress)
         if progress:
             progress(0.85)
         # konvertatsiya alohida papkada: uzilsa faqat shu qadam qayta bajariladi, yuklangan audio qoladi
@@ -478,20 +529,14 @@ def process_track(track: Track, dest_dir: str, *, kbps: int = 320, number: int |
         to_mp3(src, mp3, kbps, cancel, normalize=normalize)
         if progress:
             progress(0.95)
-        covers = [track.cover]
-        if "i.ytimg.com" in (track.cover or ""):
-            covers = [f"https://i.ytimg.com/vi/{track.video_id}/maxresdefault.jpg", track.cover]
-        covers.append(info.get("thumbnail") or "")
-        cover = fetch_cover(covers)
+        cover = cover_ready() or fetch_cover([info.get("thumbnail") or ""])
         album = track.album or ""
         if translit:
             album = cyr_to_lat(album)
         write_tags(mp3, title, artist, album, cover, number, total, v1=translit)
         if cancel is not None and cancel.is_set():
             raise Cancelled()
-        tmp_final = final + ".part"
-        shutil.move(mp3, tmp_final)
-        os.replace(tmp_final, final)
+        place(mp3, final)
         if progress:
             progress(1.0)
         ok = True
@@ -513,20 +558,30 @@ def unique_path(path: str) -> str:
 
 
 def make_zip(files: list[str], zip_path: str, append: bool = False) -> str:
-    """MP3 allaqachon siqilgan, shuning uchun ZIP_STORED (tez). Nomlar UTF-8."""
-    mode = "a" if append and os.path.isfile(zip_path) else "w"
-    with zipfile.ZipFile(zip_path, mode, compression=zipfile.ZIP_STORED) as z:
-        existing = set(z.namelist())
-        for f in files:
-            arc = os.path.basename(f)
-            if arc in existing:
-                stem, ext = os.path.splitext(arc)
-                n = 2
-                while f"{stem} ({n}){ext}" in existing:
-                    n += 1
-                arc = f"{stem} ({n}){ext}"
-            z.write(f, arc)
-            existing.add(arc)
+    """MP3 allaqachon siqilgan, shuning uchun ZIP_STORED (tez). Nomlar UTF-8.
+    Avval yonidagi .part ga yoziladi: disk to'lsa yoki dastur yopilsa, tayyor (avvalgi) arxiv buzilmaydi."""
+    tmp = zip_path + ".part"
+    try:
+        append = append and os.path.isfile(zip_path)
+        if append:
+            shutil.copyfile(zip_path, tmp)
+        with zipfile.ZipFile(tmp, "a" if append else "w", compression=zipfile.ZIP_STORED) as z:
+            existing = set(z.namelist())
+            for f in files:
+                arc = os.path.basename(f)
+                if arc in existing:
+                    stem, ext = os.path.splitext(arc)
+                    n = 2
+                    while f"{stem} ({n}){ext}" in existing:
+                        n += 1
+                    arc = f"{stem} ({n}){ext}"
+                z.write(f, arc)
+                existing.add(arc)
+        os.replace(tmp, zip_path)
+    except Exception:
+        with contextlib.suppress(OSError):
+            os.remove(tmp)
+        raise
     return zip_path
 
 
@@ -556,6 +611,16 @@ def net_available(host: str, port: int, timeout: float = 5.0) -> bool:
         with socket.create_connection((host, port), timeout=timeout):
             return True
     except OSError:
+        pass
+    # internetga faqat tizim proksisi (VPN dasturi) orqali chiqiladigan kompyuterda to'g'ridan-to'g'ri ulanish o'tmaydi
+    import urllib.request
+    if not {"http", "https", "all", "socks"} & set(urllib.request.getproxies()):
+        return False
+    import requests
+    try:
+        requests.head(f"{'http' if port == 80 else 'https'}://{host}:{port}/", timeout=timeout)
+        return True
+    except requests.RequestException:
         return False
 
 
@@ -578,9 +643,9 @@ class _Gate:
             self._cv.notify_all()
             return self.pause_until
 
-    def acquire(self, cancel: threading.Event) -> bool:
+    def acquire(self, *cancels: threading.Event) -> bool:
         with self._cv:
-            while not cancel.is_set():
+            while not any(c.is_set() for c in cancels):
                 now = time.monotonic()
                 if now < self.pause_until:
                     self._cv.wait(min(0.5, self.pause_until - now))
@@ -595,6 +660,23 @@ class _Gate:
         with self._cv:
             self.active -= 1
             self._cv.notify_all()
+
+
+def log_error(what: str, exc: BaseException) -> None:
+    """error.log ga bitta qisqa qator ("Muammo haqida xabar" tahlili uchun). Fayl yo'li va havola parametrlari yozilmaydi."""
+    from .report import sanitize
+    from .updater import current_version
+    text = re.sub(r"\s+", " ", f"{type(exc).__name__}: {exc}")
+    text = re.sub(r"(?<![A-Za-z])[A-Za-z]:[\\/].*|(?<![\w:/.])/(?!/).*", "<path>", text)
+    text = re.sub(r"(https?://[^\s?]+)\?\S*", r"\1", text)
+    append_log(f"download: {what} client=default yt-dlp={current_version()}: {sanitize(text)[:200]}")
+
+
+def network_done(progress) -> None:
+    """Qo'shiq yuklab bo'lindi, endi faqat kodlash: "bir vaqtda yuklash" joyi keyingi qo'shiqqa beriladi."""
+    f = getattr(progress, "network_done", None)
+    if f is not None:
+        f()
 
 
 @dataclass
@@ -634,8 +716,9 @@ class Batch:
     target_dir: str = ""
     staging: str = ""
     throttle_events: int = 0
-    scheduled: bool = False
-    normalize: bool = False   # ovozni tenglash (faqat audio)   # navbatda yoki ishlamoqda
+    scheduled: bool = False   # navbatda yoki ishlamoqda
+    normalize: bool = False   # ovozni tenglash (faqat audio)
+    poke: threading.Event = field(default_factory=threading.Event, repr=False, compare=False)  # ish bor: qarab chiqilsin
 
     @property
     def total(self) -> int:
@@ -651,6 +734,11 @@ class Batch:
     def complete(self) -> bool:
         """Hamma element tugagan (to'xtatilgani ham yo'q)."""
         return all(it.status in ST_FINAL for it in self.items)
+
+    @property
+    def unzipped(self) -> bool:
+        """Yuklangan qo'shiqlar vaqtinchalik papkada: ZIP hali yasalmagan (navbatda, xato bergan yoki dastur yopilgan)."""
+        return self.zip and any(it.path and os.path.dirname(it.path) == self.staging for it in self.items)
 
     def overall(self) -> float:
         if not self.items:
@@ -681,7 +769,10 @@ class DownloadManager(QObject):
         self._lock = threading.RLock()
         self._closing = False
         self._wake_gen = 0
+        self._running = 0                  # hozir ishlayotgan partiyalar
+        self._gates = (_Gate(1), _Gate(1))   # (yuklash, kodlash) joylari - hamma partiyaga umumiy
         self._processor = processor or process_any
+        self._zip_lock = threading.Lock()    # bir xil nomli ikki partiya bir vaqtda bitta arxivga yozmasin
         self._last_emit: dict[tuple, float] = {}
         self._latest: dict[str, Item] = {}
         self._latest_base: dict[str, Item] = {}
@@ -764,10 +855,12 @@ class DownloadManager(QObject):
                           created=float(bd.get("created") or time.time()), zip_path=bd.get("zip_path") or "",
                           target_dir=bd.get("target_dir") or "", staging=bd.get("staging") or "",
                           normalize=bool(bd.get("normalize", self.settings.get("normalize"))))
-            except (KeyError, TypeError, ValueError):
+            except (KeyError, TypeError, ValueError, AttributeError):
                 continue  # bitta buzilgan yozuv qolganlarini to'xtatmasin
             n += sum(1 for it in items if it.status not in ST_FINAL)
-            b.finished = not any(it.status == ST_WAIT for it in items)
+            # hammasi yuklangan, lekin ZIP yasalayotganda dastur yopilgan bo'lsa - ZIP endi yasaladi
+            b.finished = not (any(it.status == ST_WAIT for it in items)
+                              or b.complete and b.unzipped and any(it.status == ST_DONE for it in items))
             self._add_batch(b)
             if not b.finished:
                 self._schedule(b)
@@ -799,13 +892,6 @@ class DownloadManager(QObject):
                     for it in b.items:
                         self._stop_item(b, it, "cancel")
         self._persist()
-
-    def cancel_item(self, batch_id: str, uid: str):
-        b, it = self._find(batch_id, uid)
-        if it is not None:
-            with self._lock:
-                self._stop_item(b, it, "cancel")
-            self._persist()
 
     def pause_item(self, batch_id: str, uid: str):
         b, it = self._find(batch_id, uid)
@@ -923,7 +1009,8 @@ class DownloadManager(QObject):
                 return
             b.finished = False
             if b.scheduled:
-                return  # ishlab turgan ishchilar yangi "kutmoqda" elementlarni o'zlari oladi
+                b.poke.set()     # ishlab turgan partiya yangi "kutmoqda" elementlarni o'zi oladi
+                return
             b.scheduled = True
             b.cancel = threading.Event()
         self.batch_changed.emit(b.id)
@@ -943,7 +1030,7 @@ class DownloadManager(QObject):
             it.stop.set()
             return
         if reason == "cancel":
-            it.status, it.message, it.progress = ST_CANCEL, t("st_cancelled"), 0.0
+            it.status, it.message, it.progress, it.path = ST_CANCEL, t("st_cancelled"), 0.0, ""
             self._remove_partial(it)
         elif reason == "pause" and it.status == ST_WAIT:
             it.status, it.message = ST_PAUSE, ""
@@ -974,33 +1061,50 @@ class DownloadManager(QObject):
                 while not self._queue:
                     self._cv.wait()
                 b = self._queue.pop(0)
-            try:
-                self._run_batch(b)
-            except Exception as e:  # kutilmagan xato: partiya yopilsin, ilova ishlayversin
-                with self._lock:
-                    for it in b.items:
-                        if it.status in ST_PENDING:
-                            it.status, it.message = ST_ERR, friendly(e)
-                        it.owned = False
-                    b.scheduled = False
+            idle = threading.Event()
+            threading.Thread(target=self._run, args=(b, idle), daemon=True, name=f"dl-{b.id}").start()
+            idle.wait()      # keyingi partiya bu partiyada boshlanmagan qo'shiq qolmagach boshlanadi (bo'sh joylarga)
+
+    def _run(self, b: Batch, idle: threading.Event):
+        with self._lock:
+            if not self._running:
+                self._gates = (_Gate(b.parallel), _Gate(b.parallel))
+            self._running += 1
+        try:
+            self._run_batch(b, idle)
+        except Exception as e:  # kutilmagan xato: partiya yopilsin, ilova ishlayversin
+            log_error(f"batch of {b.total}", e)
             with self._lock:
-                b.finished = not any(it.status in ST_PENDING for it in b.items)
-            self._persist()
-            self.batch_changed.emit(b.id)
-            if not self._closing:
-                self.batch_finished.emit(b.id)
+                failed = [it for it in b.items if it.status in ST_PENDING]
+                for it in failed:
+                    it.status, it.message = ST_ERR, friendly(e)
+                    it.owned = False
+                b.scheduled = False
+            for it in failed:
+                self._emit_item(b, it, True)
+        with self._lock:
+            self._running -= 1
+            b.finished = not any(it.status in ST_PENDING for it in b.items)
+        idle.set()
+        self._persist()
+        self.batch_changed.emit(b.id)
+        if not self._closing:
+            self.batch_finished.emit(b.id)
+
+    def _waiting(self, b: Batch) -> Item | None:
+        """_lock ostida: navbatdagi boshlanmagan element."""
+        if self._closing or b.cancel.is_set():
+            return None
+        return next((it for it in b.items if it.status == ST_WAIT and not it.owned), None)
 
     def _claim(self, b: Batch) -> Item | None:
         with self._lock:
-            if self._closing or b.cancel.is_set():
-                return None
-            for it in b.items:
-                if it.status == ST_WAIT and not it.owned:
-                    it.owned = True
-                    it.stop = threading.Event()
-                    it.stop_reason = ""
-                    return it
-        return None
+            it = self._waiting(b)
+            if it is not None:
+                it.owned = True
+                it.stop = threading.Event()
+                it.stop_reason = ""
+            return it
 
     def wake(self):
         """Kompyuter uyqudan uyg'ondi (yoki tarmoq o'zgardi): "Internet kutilmoqda" elementlari darhol tekshiradi."""
@@ -1029,10 +1133,10 @@ class DownloadManager(QObject):
             elif reason == "shutdown":
                 it.status, it.message = ST_WAIT, ""
             else:
-                it.status, it.message, it.progress = ST_CANCEL, t("st_cancelled"), 0.0
+                it.status, it.message, it.progress, it.path = ST_CANCEL, t("st_cancelled"), 0.0, ""
                 self._remove_partial(it)
 
-    def _run_batch(self, b: Batch):
+    def _run_batch(self, b: Batch, idle: threading.Event):
         from .queue_store import item_workdir
         safe_name = sanitize_filename(b.name, 80, b.translit) or "YuklaPro"
         if b.zip:
@@ -1049,19 +1153,20 @@ class DownloadManager(QObject):
 
         total_numbered = sum(1 for it in b.items if it.number)
         width = max(2, len(str(total_numbered or 1)))
-        gate = _Gate(b.parallel)
+        gate, enc = self._gates
         outdated_sent = [False]
         login_sent = [False]
 
         def handle(it: Item):
             attempt = 0
             net_false = [0]
+            slot = gate            # birinchi urinish uchun joy allaqachon olingan (pastdagi sikl)
             while True:
-                if it.stop.is_set():
-                    return self._finish_stop(b, it)
-                if not gate.acquire(b.cancel):
-                    if not it.stop.is_set():
-                        it.stop_reason = it.stop_reason or ("shutdown" if self._closing else "cancel")
+                if slot is None and gate.acquire(b.cancel, it.stop):
+                    slot = gate
+                if slot is None or it.stop.is_set():
+                    if slot is not None:
+                        slot.release()
                     return self._finish_stop(b, it)
                 it.status, it.progress, it.message = ST_RUN, max(it.progress, 0.01), ""
                 self._emit_item(b, it, True)
@@ -1073,17 +1178,28 @@ class DownloadManager(QObject):
                 def prog_bytes(done, total):
                     it.meter.update(done, total)
                     self._emit_item(b, it)
-                prog.bytes = prog_bytes
+
+                def net_done():
+                    nonlocal slot
+                    slot.release()
+                    slot = None
+                    if not enc.acquire(b.cancel, it.stop):
+                        raise Cancelled()
+                    slot = enc
+                prog.bytes, prog.network_done = prog_bytes, net_done
                 it.meter.reset()
 
                 err = None
                 stopped = False
                 try:
-                    path, fresh = self._processor(
-                        it.track, dest, kbps=b.kbps, number=it.number,
-                        total=total_numbered or None, width=width, translit=b.translit,
-                        max_len=b.max_len, force=b.force, cancel=it.stop, progress=prog,
-                        workdir=item_workdir(it.uid), normalize=b.normalize)
+                    if b.zip and it.path and os.path.isfile(it.path):   # yuklangan, faqat ZIP yasalmagan edi
+                        path, fresh = it.path, True
+                    else:
+                        path, fresh = self._processor(
+                            it.track, dest, kbps=b.kbps, number=it.number,
+                            total=total_numbered or None, width=width, translit=b.translit,
+                            max_len=b.max_len, force=b.force, cancel=it.stop, progress=prog,
+                            workdir=item_workdir(it.uid), normalize=b.normalize)
                     it.path, it.progress = path, 1.0
                     it.size = file_size(path) or it.meter.total
                     it.meter.speed = 0.0
@@ -1100,7 +1216,9 @@ class DownloadManager(QObject):
                     else:
                         err = e
                 finally:
-                    gate.release()
+                    if slot is not None:
+                        slot.release()
+                        slot = None
                 if stopped:
                     return self._finish_stop(b, it)
 
@@ -1131,6 +1249,7 @@ class DownloadManager(QObject):
                     continue
                 if err is not None:
                     it.status, it.message = ST_ERR, friendly(err)
+                    log_error(it.track.video_id, err)
                     if is_outdated(err) and not outdated_sent[0]:
                         outdated_sent[0] = True
                         self.ytdlp_outdated.emit(it.message)
@@ -1139,50 +1258,69 @@ class DownloadManager(QObject):
                         self.login_needed.emit(it.track.title or "")
                 return
 
-        def worker():
-            while True:
-                it = self._claim(b)
-                if it is None:
-                    return
-                try:
-                    handle(it)
-                finally:
-                    with self._lock:
-                        it.owned = False
-                    self._emit_item(b, it, True)
+        live = 0                 # ishlayotgan qo'shiqlar (yuklanayotgan + kodlanayotgan)
+
+        def work(it: Item):
+            nonlocal live
+            try:
+                handle(it)
+            finally:
+                with self._lock:
+                    it.owned = False
+                    live -= 1
+                self._emit_item(b, it, True)
+                b.poke.set()
 
         while True:
-            threads = [threading.Thread(target=worker, daemon=True, name=f"dl-{b.id}-{i}")
-                       for i in range(max(1, b.parallel))]
-            for th in threads:
-                th.start()
-            for th in threads:
-                th.join()
+            b.poke.clear()
             with self._lock:
-                again = (not self._closing and not b.cancel.is_set()
-                         and any(it.status == ST_WAIT and not it.owned for it in b.items))
-                if not again:
+                more = self._waiting(b) is not None
+                if not more and not live:
                     b.scheduled = False
                     break
+            if not more:
+                idle.set()
+            elif live < 2 * max(1, b.parallel):     # yuklash - parallel ta, qolgani kodlashni kutayotganlar (ko'payib ketmasin)
+                if gate.acquire(b.cancel):
+                    it = self._claim(b)
+                    if it is None:
+                        gate.release()
+                        continue
+                    with self._lock:
+                        live += 1
+                    threading.Thread(target=work, args=(it,), daemon=True, name=f"dl-{b.id}-{it.uid}").start()
+                continue
+            b.poke.wait()
 
         if b.zip and b.complete:
-            files = [it.path for it in b.items if it.status == ST_DONE and it.path and b.staging
-                     and os.path.dirname(it.path) == b.staging and os.path.isfile(it.path)]
-            if files:
-                if not b.zip_path:
-                    b.zip_path = unique_path(os.path.join(b.out_dir, safe_name + ".zip"))
-                    make_zip(files, b.zip_path)
-                else:
-                    make_zip(files, b.zip_path, append=True)
-                fset = set(files)
-                for it in b.items:
-                    if it.path in fset:
-                        it.path = b.zip_path
-                        self.history.add(it.track, b.zip_path)
-                self.history_changed.emit()
-                for f in files:
-                    try:
-                        os.remove(f)
-                    except OSError:
-                        pass
+            self._zip_batch(b, safe_name)
+
+    def _zip_batch(self, b: Batch, safe_name: str):
+        for it in b.items:
+            if os.path.dirname(it.path) == b.staging and not os.path.isfile(it.path):
+                it.path = ""         # vaqtinchalik papkadan o'chirilgan
+        items = [it for it in b.items if it.status == ST_DONE and os.path.dirname(it.path) == b.staging]
+        if items:
+            files = [it.path for it in items]
+            try:
+                with self._zip_lock:
+                    target = b.zip_path or unique_path(os.path.join(b.out_dir, safe_name + ".zip"))
+                    make_zip(files, target, append=bool(b.zip_path))
+            except Exception as e:  # noqa: BLE001 - qo'shiqlar vaqtinchalik papkada qoladi: "qayta urinish" faqat ZIP yasaydi
+                log_error(f"zip of {len(files)}", e)
+                for it in items:
+                    it.status, it.message = ST_ERR, friendly(e)
+                    self._emit_item(b, it, True)
+                return
+            b.zip_path = target
+            for it in items:
+                it.path = target
+                self.history.add(it.track, target)
+            self.history_changed.emit()
+            for f in files:
+                try:
+                    os.remove(f)
+                except OSError:
+                    pass
+        if not b.unzipped:
             shutil.rmtree(b.staging, ignore_errors=True)

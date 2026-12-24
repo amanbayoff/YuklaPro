@@ -131,35 +131,6 @@ def write_netscape(cookies: list[dict], path: str) -> int:
     return n
 
 
-def read_netscape(path: str, domains=("youtube.com", "google.com")) -> list[dict]:
-    """write_netscape yozgan (yoki boshqa) cookies.txt ni o'qiydi; faqat berilgan domenlar."""
-    out = []
-    try:
-        with open(path, encoding="utf-8", errors="replace") as f:
-            lines = f.read().splitlines()
-    except OSError:
-        return out
-    for line in lines:
-        http_only = line.startswith("#HttpOnly_")
-        if http_only:
-            line = line[len("#HttpOnly_"):]
-        elif not line.strip() or line.startswith("#"):
-            continue
-        parts = line.split("\t")
-        if len(parts) != 7:
-            continue
-        domain, _flag, cpath, secure, exp, name, value = parts
-        if not name or not any(domain.lstrip(".") == d or domain.endswith("." + d) for d in domains):
-            continue
-        try:
-            exp_i = int(float(exp or 0))
-        except ValueError:
-            exp_i = 0
-        out.append({"name": name, "value": value, "domain": domain, "path": cpath or "/", "expires": exp_i,
-                    "secure": secure.upper() == "TRUE", "httpOnly": http_only})
-    return out
-
-
 # ------------------------------------------------------------------ Firefox
 def firefox_profile() -> str | None:
     """Firefox'ning asosiy profili (profiles.ini dagi [Install...] Default= yoki Default=1)."""

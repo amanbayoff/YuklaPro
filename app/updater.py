@@ -3,6 +3,7 @@ Keyingi ishga tushishda u ichki versiyadan oldin ulanadi (paths.setup_ytdlp_path
 from __future__ import annotations
 
 import os
+import sys
 import zipfile
 
 from .paths import ytdlp_update_zip
@@ -85,6 +86,8 @@ def update(progress=None) -> tuple[bool, str]:
     if _ver_tuple(ver) <= _ver_tuple(current_version()):
         os.remove(tmp)
         return False, ver
+    if dest in sys.path:       # hozir shu arxivdan ishlayapmiz: ustiga yozilsa, hali o'qilmagan modullari ochilmay qoladi
+        dest += ".new"         # keyingi ochilishda paths.setup_ytdlp_path o'rniga qo'yadi
     os.replace(tmp, dest)
     if os.path.exists(dest + ".bad"):
         os.remove(dest + ".bad")

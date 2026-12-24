@@ -7,9 +7,9 @@ import sys
 import tempfile
 import time
 
-PROJ = r"D:\Claude\YuklaPro"
-PY = os.path.join(PROJ, ".venv", "Scripts", "python.exe")
 HERE = os.path.dirname(os.path.abspath(__file__))
+PROJ = os.path.dirname(os.path.dirname(HERE))
+PY = sys.executable
 sys.path.insert(0, PROJ)
 sys.path.insert(0, os.path.join(PROJ, "tests"))
 
@@ -30,7 +30,8 @@ class Env:
         e = dict(os.environ, APPDATA=self.appdata, LOCALAPPDATA=self.local, MUSICYUKLA_NO_FIRSTRUN="1",
                  NO_PROXY="127.0.0.1,localhost", no_proxy="127.0.0.1,localhost",
                  MUSICYUKLA_RUN_KEY=r"Software\YuklaProRT\Run")
-        e.pop("QT_QPA_PLATFORM", None)
+        if os.name == "nt":
+            e.pop("QT_QPA_PLATFORM", None)       # haqiqiy oyna; bulutda (Linux) ekran yo'q
         return e
 
     def settings(self, **kw):
@@ -84,8 +85,15 @@ class Env:
         shutil.rmtree(self.root, ignore_errors=True)
 
 
+def kill_pid(pid):
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)], capture_output=True)
+    else:
+        os.kill(pid, 9)
+
+
 def kill_tree(p):
-    subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], capture_output=True)
+    kill_pid(p.pid)
     try:
         p.wait(10)
     except subprocess.TimeoutExpired:
@@ -94,6 +102,9 @@ def kill_tree(p):
 
 def app_pids():
     """main.py --resume bilan qayta ochilgan (yangi) jarayonlar."""
+    if os.name != "nt":
+        r = subprocess.run(["pgrep", "-f", os.path.join(PROJ, "main.py") + " --resume"], capture_output=True, text=True)
+        return [int(x) for x in r.stdout.split()]
     r = subprocess.run(["powershell", "-NoProfile", "-Command",
                         "Get-CimInstance Win32_Process -Filter \"Name='python.exe'\" | "
                         "? { $_.CommandLine -match 'YuklaPro\\\\main.py' } | % { $_.ProcessId }"],

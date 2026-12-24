@@ -5,6 +5,7 @@ majburan o'chirilsa yoki kompyuter o'chsa ham fayl yo eski, yo yangi to'liq hola
 """
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import json
 import os
@@ -28,11 +29,22 @@ def queue_path() -> str:
 
 def atomic_write_json(path: str, data) -> None:
     tmp = f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=1)
-        f.flush()
-        os.fsync(f.fileno())
-    os.replace(tmp, path)
+    try:
+        with open(tmp, "w", encoding="utf-8", errors="replace") as f:     # nomda yarimta emoji bo'lishi mumkin
+            json.dump(data, f, ensure_ascii=False, indent=1)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    except OSError:
+        with contextlib.suppress(OSError):
+            os.remove(tmp)
+        raise
+
+
+def keep_bad(path: str) -> None:
+    """O'qib bo'lmagan fayl ustiga yangisi yozilishidan oldin nusxasi qoladi (<nom>.bad)."""
+    with contextlib.suppress(OSError):
+        shutil.copy2(path, path + ".bad")
 
 
 def track_to_dict(tr: Track) -> dict:
@@ -73,8 +85,8 @@ def batch_to_dict(b) -> dict:
 
 
 def is_open(b) -> bool:
-    """Partiyada hali ishlanadigan yoki to'xtatilgan element bormi (saqlashga arziydimi)."""
-    return any(it.status in ST_PENDING or it.status == ST_PAUSE for it in b.items)
+    """Partiyada hali ishlanadigan yoki to'xtatilgan element (yoki yasalmagan ZIP) bormi - saqlashga arziydimi."""
+    return b.unzipped or any(it.status in ST_PENDING or it.status == ST_PAUSE for it in b.items)
 
 
 class QueueStore:
@@ -86,7 +98,6 @@ class QueueStore:
         self._lock = threading.Lock()
         self._dirty = threading.Event()
         self._stop = False
-        self.writes = 0
         self._thread = threading.Thread(target=self._loop, daemon=True, name="queue-store")
         self._thread.start()
 
@@ -109,7 +120,6 @@ class QueueStore:
         with self._lock:
             batches = [batch_to_dict(b) for b in self._snapshot() if is_open(b)]
             atomic_write_json(self.path, {"version": VERSION, "saved": time.time(), "batches": batches})
-            self.writes += 1
 
     def load(self) -> list[dict]:
         try:
@@ -118,15 +128,11 @@ class QueueStore:
         except FileNotFoundError:
             return []
         except (OSError, ValueError):
-            # buzilgan fayl: yo'qotmaslik uchun nusxasini qoldiramiz
-            try:
-                shutil.copy2(self.path, self.path + ".bad")
-            except OSError:
-                pass
+            keep_bad(self.path)
             return []
         if not isinstance(data, dict) or not isinstance(data.get("batches"), list):
             return []
-        return data["batches"]
+        return [b for b in data["batches"] if isinstance(b, dict)]
 
 
 def cleanup_partials(max_age: float = PARTIAL_MAX_AGE, now: float | None = None) -> int:

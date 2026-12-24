@@ -414,4 +414,10 @@ pytest 171/6 skip, smoke 223/223. Qo'lda tekshirilmagan: haqiqiy music.youtube.c
       davlat/top tanlovi ro'yxatda, sozlamalar chapdagi bo'limlar bilan, 960 px dan tor oynada yon panel o'zi yig'iladi.
       2-agent: "bekor qilindi" ikki marta yozilmaydi, qidiruv lupasi masshtablanadi, mavzu almashganda navbat ranglari, havola
       ranglari va Sozlamalardagi tanlov yangilanadi, hisobot oynasida Enter rasm tanlashni emas, yuborishni bosadi.
-- [ ] WP4. To'liq tekshiruv va optimizatsiya.
+- [x] WP4-A. Ichki qism: ZIP `.part` orqali, xatoda xabar va qayta urinishda faqat ZIP, yopilib-ochilganda davom; bir xil nomli
+      turli qo'shiqlarga "(2)"; yuklash va kodlash joylari alohida (8 qo'shiq 55 s -> 37 s, soxta tarmoqda); tahlil natijasi
+      30 daqiqa qayta ishlatiladi; buzuq json `.bad`; yosh cheklovi, disk to'lishi, ruxsat xabarlari; yt-dlp `.new`/`.ok`.
+      2-agent: bir vaqtda yasalgan bir nomli ikki ZIP aralashmaydi, bo'sh manifest _internal ni o'chirtirmaydi, nomdagi
+      tasodifiy "403" xato xabar bermaydi; har yuklash xatosi error.log ga bitta qator. Test: `tests/test_engine.py`,
+      rt_kill/net/pause/restart Linux'da OK (rt_youtube - bulutda YouTube yopiq).
+- [ ] WP4-B. Interfeys qismi (ui/).

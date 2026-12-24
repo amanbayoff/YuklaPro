@@ -8,6 +8,7 @@ import threading
 import time
 
 from .paths import data_dir
+from .queue_store import atomic_write_json, keep_bad
 
 
 class History:
@@ -25,7 +26,10 @@ class History:
                 with open(self.path, "r", encoding="utf-8-sig") as f:
                     data = json.load(f)
                 self.items = [x for x in data if isinstance(x, dict) and x.get("video_id")]
-            except (OSError, ValueError):
+            except FileNotFoundError:
+                self.items = []
+            except (OSError, ValueError, TypeError):
+                keep_bad(self.path)
                 self.items = []
             self._reindex()
 
@@ -38,11 +42,8 @@ class History:
 
     def save(self):
         with self._lock:
-            tmp = self.path + ".tmp"
             try:
-                with open(tmp, "w", encoding="utf-8") as f:
-                    json.dump(self.items, f, ensure_ascii=False, indent=1)
-                os.replace(tmp, self.path)
+                atomic_write_json(self.path, self.items)
             except OSError:
                 pass
 

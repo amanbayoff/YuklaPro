@@ -355,14 +355,25 @@ def cleanup(root: str | None, exe: str | None = None) -> None:
             os.remove(exe + OLD_SUFFIX)
         except OSError:
             pass
-    if root and os.path.isfile(os.path.join(root, MANIFEST)):
-        for dirpath, _dirs, names in os.walk(root):
+    man = load_manifest(root) if root else None
+    if man and man["files"]:
+        # yangilanish o'rtada uzilgan bo'lsa: eski versiyadan qolgan ortiqcha kutubxonalar (faqat _internal\\ - dasturniki)
+        known = {os.path.normcase(os.path.join(root, *p.split("/"))) for p in man["files"]}
+        inner = os.path.join(root, "_internal")
+        for dirpath, _dirs, names in os.walk(root, topdown=False):
+            ours = man.get("version") == APP_VERSION and (dirpath + os.sep).startswith(inner + os.sep)
             for n in names:
-                if n.endswith(OLD_SUFFIX):
+                p = os.path.join(dirpath, n)
+                if n.endswith(OLD_SUFFIX) or (ours and os.path.normcase(p) not in known):
                     try:
-                        os.remove(os.path.join(dirpath, n))
+                        os.remove(p)
                     except OSError:
                         pass  # eski jarayon hali yopilmagan - keyingi safar
+            if ours:
+                try:
+                    os.rmdir(dirpath)       # faqat bo'sh qolgan papka o'chadi
+                except OSError:
+                    pass
     base = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), ".cache")
     udir = os.path.join(base, APP_NAME, "update")
     if os.path.isdir(udir):
@@ -416,7 +427,8 @@ def read_failed() -> tuple[str, str] | None:
     except OSError:
         return None
     sdir = lines[0].strip() if lines else ""
-    if not sdir or not os.path.isdir(sdir):
+    # shu orada yangi versiya Setup bilan o'rnatilgan bo'lsa, eski tayyor fayllar uning ustiga qo'yilmasin
+    if not sdir or not os.path.isdir(sdir) or (0,) < ver_tuple(os.path.basename(sdir)) <= ver_tuple(APP_VERSION):
         clear_failed()
         return None
     return sdir, (lines[1].strip() if len(lines) > 1 else "")

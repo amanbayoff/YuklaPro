@@ -6,13 +6,13 @@ import subprocess
 
 from .models import ST_PAUSE, ST_PENDING
 
-ACTIONS = ("none", "sleep", "shutdown")
-
 
 def queue_idle(batches) -> bool:
     """Navbatda ishlanadigan ham, to'xtatilgan (⏸) ham element qolmadimi. To'xtatilgan bo'lsa - foydalanuvchi
     keyin davom ettirmoqchi, kompyuterni o'chirmaymiz."""
     for b in batches:
+        if not getattr(b, "finished", True):       # qo'shiqlar tayyor, lekin ZIP hali yasalyapti
+            return False
         for it in b.items:
             if it.status in ST_PENDING or it.status == ST_PAUSE:
                 return False

@@ -49,6 +49,9 @@ class YTM:
 
     def __init__(self, factory=None):
         self._local = threading.local()
+        # doimiy oqimlar: har biridagi YTMusic (sessiya va tashrif id'si) keyingi qidiruvlarda ham ishlaydi
+        self._pool = ThreadPoolExecutor(max_workers=8, thread_name_prefix="ytm")
+        self._albums = ThreadPoolExecutor(max_workers=6, thread_name_prefix="ytm-alb")   # qidiruv albomlarni kutmasin
         self._factory = factory
         self._chart_cache: dict[tuple, tuple[float, dict]] = {}
         self._trend_cache: dict[str, tuple[float, dict]] = {}
@@ -62,6 +65,9 @@ class YTM:
                 from ytmusicapi import YTMusic
                 inst = YTMusic(language="en")
             self._local.inst = inst
+        elif time.monotonic() - self._local.used > 60 and hasattr(inst, "_session"):
+            inst._session.close()       # uyqudan keyin yoki uzoq tanaffusda eski ulanish osilib qolmasin (yangisi ochiladi)
+        self._local.used = time.monotonic()
         return inst
 
     # ------------------------------------------------------------ qidiruv
@@ -83,14 +89,13 @@ class YTM:
             flt, q, lim = job
             return flt, self.api().search(q, filter=flt, limit=lim)
 
-        with ThreadPoolExecutor(max_workers=len(jobs)) as ex:
-            futures = [ex.submit(run, j) for j in jobs]
-            results, errors = [], []
-            for f in futures:
-                try:
-                    results.append(f.result())
-                except Exception as e:  # bitta so'rov xatosi hammasini buzmasin
-                    errors.append(e)
+        futures = [self._pool.submit(run, j) for j in jobs]
+        results, errors = [], []
+        for f in futures:
+            try:
+                results.append(f.result())
+            except Exception as e:  # bitta so'rov xatosi hammasini buzmasin
+                errors.append(e)
         if errors and not results:
             raise errors[0]
 
@@ -177,16 +182,14 @@ class YTM:
 
         done = 0
         album_results = []
-        if releases:
-            with ThreadPoolExecutor(max_workers=6) as ex:
-                for fut in [ex.submit(fetch_album, r) for r in releases]:
-                    try:
-                        album_results.append(fut.result())
-                    except Exception:
-                        pass
-                    done += 1
-                    if progress:
-                        progress(t("load_albums", n=done, total=len(releases)))
+        for fut in [self._albums.submit(fetch_album, r) for r in releases]:
+            try:
+                album_results.append(fut.result())
+            except Exception:
+                pass
+            done += 1
+            if progress:
+                progress(t("load_albums", n=done, total=len(releases)))
         for kind, it, alb in album_results:
             album_meta = {
                 "title": alb.get("title") or it.get("title") or "",
@@ -361,11 +364,10 @@ class YTM:
                 errors.append(e)
                 return None
 
-        with ThreadPoolExecutor(max_workers=8) as ex:
-            for i in range(0, len(chart), TREND_N):     # topilmaganlar o'rniga reytingdagi keyingilari
-                tracks = dedupe(tracks + [x for x in ex.map(find, chart[i:i + TREND_N]) if x])
-                if len(tracks) >= TREND_N or len(errors) >= TREND_N // 2:
-                    break
+        for i in range(0, len(chart), TREND_N):     # topilmaganlar o'rniga reytingdagi keyingilari
+            tracks = dedupe(tracks + [x for x in self._pool.map(find, chart[i:i + TREND_N]) if x])
+            if len(tracks) >= TREND_N or len(errors) >= TREND_N // 2:
+                break
         if errors and len(tracks) < TREND_N // 2:       # chala ro'yxat ko'rsatilmasin (eskisi o'rnini olmasin)
             raise errors[0]
         if not tracks:

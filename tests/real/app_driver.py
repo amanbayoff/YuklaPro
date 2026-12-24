@@ -11,7 +11,7 @@ import os
 import sys
 import time
 
-PROJ = r"D:\Claude\YuklaPro"
+PROJ = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, PROJ)
 action = sys.argv[1]
 LOG = os.path.join(os.environ["APPDATA"], "driver_log.jsonl")

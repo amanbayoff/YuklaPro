@@ -141,7 +141,14 @@ def main() -> int:
         return win
 
     # Windows o'chirilayotganda/tizimdan chiqilganda: fonga o'tmasdan yopiladi (aks holda o'chirish bekor bo'ladi)
-    app.commitDataRequest.connect(lambda _m: ctx.window is not None and setattr(ctx.window, "_force_close", True))
+    ctx.session_ending = False
+
+    def session_ending(_manager):
+        ctx.session_ending = True
+        if ctx.window is not None:
+            ctx.window._force_close = True
+
+    app.commitDataRequest.connect(session_ending)
     instance.show_requested.connect(lambda: ctx.window is not None and ctx.window.bring_to_front())
     app.aboutToQuit.connect(instance.close)
     ctx.rebuild_window = lambda: QTimer.singleShot(0, lambda: build(SETTINGS))
@@ -208,9 +215,10 @@ def main() -> int:
     from ui.async_util import run_async
     QTimer.singleShot(5000, lambda: run_async(cleanup.drop_old_browser))
     if getattr(sys, "frozen", False):  # oldingi yangilanishdan qolgan eski fayllar (eski jarayon yopilgach)
-        QTimer.singleShot(5000, _cleanup_update)
+        QTimer.singleShot(5000, lambda: run_async(_cleanup_update))
     rc = app.exec()
-    if ctx.app_update.staged:
+    # Windows o'chayotganda almashtirilmaydi: yordamchi yarim yo'lda o'ldirilishi mumkin (keyingi ochilishda taklif qilinadi)
+    if ctx.app_update.staged and not ctx.session_ending:
         finish_update(ctx.app_update.staged, ctx.relaunch_args)  # qaytmaydi
     return rc
 

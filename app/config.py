@@ -84,8 +84,11 @@ class Settings:
                 # foydalanuvchi tanlovi emas -> yangi (kompyuterga mos) standart qo'llanadi
                 if "settings_version" not in stored and stored.get("parallel") == 3:
                     self._data["parallel"] = DEFAULTS["parallel"]
-        except (OSError, ValueError):
+        except FileNotFoundError:
             pass
+        except (OSError, ValueError):
+            from .queue_store import keep_bad
+            keep_bad(self.path)
         self._data["settings_version"] = SETTINGS_VERSION
         self._data["parallel"] = max(1, min(8, int(self._data["parallel"])))
         if self._data["quality"] not in (128, 192, 256, 320):
@@ -105,7 +108,7 @@ class Settings:
         with self._lock:
             tmp = self.path + ".tmp"
             try:
-                with open(tmp, "w", encoding="utf-8") as f:
+                with open(tmp, "w", encoding="utf-8", errors="replace") as f:    # nomda yarimta emoji bo'lishi mumkin
                     json.dump(self._data, f, ensure_ascii=False, indent=2)
                 os.replace(tmp, self.path)
             except OSError:

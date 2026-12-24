@@ -1,6 +1,6 @@
 ﻿import json, os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from rt_common import Env, kill_tree, wait, make_song, local_job, app_pids
+from rt_common import Env, kill_tree, wait, make_song, local_job, app_pids, kill_pid
 from range_server import RangeServer
 import subprocess
 
@@ -34,7 +34,7 @@ try:
           "| fayllar:", sorted(os.path.basename(f) for f in ok or []), "| navbat yo'qolmadi, ikkalasi .part dan davom etdi")
 finally:
     for pid in [x for x in app_pids() if x not in before]:
-        subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)], capture_output=True)
+        kill_pid(pid)
     srv.stop()
     time.sleep(1)
     e.cleanup()

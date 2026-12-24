@@ -1,6 +1,7 @@
 """Xatolarni tushunarli xabarga aylantirish."""
 from __future__ import annotations
 
+import errno
 import re
 import socket
 
@@ -70,9 +71,9 @@ _NET_TEXT = ("getaddrinfo", "name resolution", "nodename nor servname", "network
              "winerror 10060", "winerror 10061", "winerror 10065", "eof occurred in violation of protocol",
              "connection broken", "read error", "network error")
 # server javob bergan: bu tarmoq uzilishi emas, haqiqiy xato
-_HTTP_CODE = re.compile(r"http error \d{3}|status code \d{3}|\b(4\d\d|5\d\d): ")
+_HTTP_CODE = re.compile(r"http error \d{3}|status code \d{3}|\b(4\d\d|5\d\d): |\b(403|404|410)\b")
 _REAL = ("video unavailable", "private video", "has been removed", "not available", "unsupported url",
-         "no video formats", "requested format", "sign in", "copyright", "404", "403", "410")
+         "no video formats", "requested format", "sign in", "copyright")
 
 
 def is_network(exc: BaseException) -> bool:
@@ -102,15 +103,15 @@ def is_network(exc: BaseException) -> bool:
 def is_throttle(exc: BaseException) -> bool:
     if isinstance(exc, UserError):
         return False
-    text = error_text(exc)
-    return any(w in text for w in _THROTTLE)
+    text = error_text(exc)     # "Sign in to confirm your age" - cheklov emas, akkaunt kerak (kutish foyda bermaydi)
+    return any(w in text for w in _THROTTLE) and not needs_login(exc)
 
 
 def is_outdated(exc: BaseException) -> bool:
     if isinstance(exc, UserError):
         return False
     text = error_text(exc)
-    return any(w in text for w in _OUTDATED)
+    return any(w in text for w in _OUTDATED) and not needs_login(exc)
 
 
 def friendly(exc: BaseException) -> str:
@@ -122,6 +123,10 @@ def friendly(exc: BaseException) -> str:
     if "failed to decrypt with dpapi" in text or "app-bound" in text or (
             "cookie" in text and ("could not copy" in text or "could not find" in text)):
         return t("err_cookies_read")
+    # kod bo'yicha: Windows xabari ruscha/o'zbekcha bo'lishi mumkin ("Недостаточно места на диске")
+    codes = {getattr(e, "errno", None) for e in _chain(exc)}
+    if errno.ENOSPC in codes or "errno 28" in text:
+        return t("err_disk")
     # "Unable to download webpage: HTTP Error 429" - tarmoq xatosi emas, server javobi
     if "http error 429" in text or "too many requests" in text:
         return t("err_429")
@@ -148,19 +153,19 @@ def friendly(exc: BaseException) -> str:
         return t("err_unsupported")
     if "sign in to confirm" in text or "not a bot" in text:
         return t("err_bot")
-    if "429" in text or "too many requests" in text:
+    if re.search(r"\b429\b", text) or "too many requests" in text:
         return t("err_429")
-    if "403" in text or "forbidden" in text:
+    if re.search(r"\b403\b", text) or "forbidden" in text:
         return t("err_403")
     if any(w in text for w in ("video unavailable", "has been removed",
                                "this video is not available", "copyright", "blocked it in your country",
                                "not available in your country")):
         return t("err_unavailable")
+    if "no space left" in text:              # ffmpeg xabarida ham bo'ladi - "ffmpeg xatosi" dan oldin
+        return t("err_disk")
     if "ffmpeg" in text:
         return t("err_ffmpeg")
-    if "no space left" in text or "errno 28" in text:
-        return t("err_disk")
-    if "permission denied" in text or "errno 13" in text or "access is denied" in text:
+    if errno.EACCES in codes or "permission denied" in text or "errno 13" in text or "access is denied" in text:
         return t("err_perm")
     if any(w in text for w in ("server returned http", "http error 5",
                                "keyerror", "invalid response", "server error", "unable to extract")):
