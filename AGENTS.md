@@ -5,7 +5,7 @@ Windows ilovasi (PySide6): YouTube Music'dan artist qo'shiqlarini MP3 (320 kbps,
 YouTube video/audio va havolalardan (TikTok, Instagram, Pinterest...) yuklaydi. Musiqa pleeri qo'shiqni yuklamasdan
 onlayn eshittiradi (oqim faqat xotirada; `app\stream.py`, `ui\stream_audio.py`). yt-dlp, ytmusicapi, ffmpeg, mutagen.
 Navbat diskda saqlanadi (yopilsa/o'chsa davom etadi), ⏸/▶, "Internet kutilmoqda", ovozni tenglash (-14 LUFS),
-Windows bildirishnomasi, autostart. Versiya: `app\paths.py` APP_VERSION (hozir 1.8.0).
+Windows bildirishnomasi, autostart. Versiya: `app\paths.py` APP_VERSION (hozir 2.0.0).
 
 ## AVVAL: foydalanuvchi hisobotlari (har sessiya boshida)
 Dasturdagi "Muammo haqida xabar" tugmasi xabarlarni private repo **`amanbayoff/YuklaPro-reports`** ga yozadi:

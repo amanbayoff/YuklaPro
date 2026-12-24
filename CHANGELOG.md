@@ -4,6 +4,41 @@ Har versiya uchun foydalanuvchiga tushunarli tilda yoziladi. GitHub Release tavs
 (`tools/release_notes.py`): yangi versiya chiqqanda ham, bu fayl o'zgarganda (eski relizlar ham yangilanadi).
 Format: `## <versiya> — <sana>`, ostida `### Yangi`, `### Tuzatildi`, `### O'zgardi` va qisqa bandlar.
 
+## 2.0.0 — 2026-12-24
+
+### Yangi
+- **Butunlay yangi ko'rinish.** Hamma sahifa va oynalar qaytadan bezaldi: tungi va kunduzgi mavzu, ixcham
+  ro'yxatlar, bir ekranga ko'proq qo'shiq sig'adi, kichik oynada ham hamma tugma qo'l ostida.
+- **Qo'shiqni yuklab olmasdan tinglash tezlashdi.** Pleer endi brauzersiz ishlaydi: qo'shiq tez ochiladi, xotira
+  ancha kam sarflanadi, kompyuterga hech narsa saqlanmaydi.
+- **Pleerda "Yuklab olish" tugmasi.** Eshitib ko'rib, yoqsa bir bosishda MP3 qilib oling.
+- **Trendlar har davlatniki.** O'zbekiston, Qozog'iston va Rossiya endi o'zining haqiqiy ro'yxatini ko'rsatadi (20 tagacha
+  qo'shiq). Yonidagi 🔄 tugmasi ro'yxatni darhol yangilaydi.
+
+### Yaxshilandi
+- **Dastur ancha kichraydi:** o'rnatuvchi va o'rnatilgan hajm qariyb ikki baravar kam.
+- **Ko'p qo'shiq yuklash tezroq:** bittasi MP3 ga aylanayotganda keyingisi allaqachon yuklanadi.
+- **Havolalar tahlili** boshqa sahifalarni kutdirmaydi, bir marta tahlil qilingan havola qayta tekshirilmaydi.
+
+### Tuzatildi
+- **O'chirilgan qo'shiq "yuklab olindi" bo'lib qolardi va qayta yuklanmasdi.** Endi "avval yuklangan, fayl yo'q" deb
+  ko'rinadi va odatdagidek yuklanadi. Fayl joyida bo'lsa, dastur "Qayta yuklansinmi?" deb so'raydi.
+- Pleerda vaqt chizig'ini bosish qo'shiqni siljitmasdi.
+- ZIP yasalmay qolsa (masalan diskda joy tugasa), xabar chiqmasdi. Endi xabar chiqadi, "Qayta urinish" qo'shiqlarni qayta
+  yuklamay faqat ZIP yasaydi.
+- Nomi bir xil chiqqan turli qo'shiqlar bir-birining o'rnini bosib ketardi.
+- To'xtatilgan qo'shiqni davom ettirganda boshqa yuklash tugashini kutib qolardi.
+- "Hammasi yuklangach o'chirish" hisobi paytida yangi yuklash qo'shilsa ham kompyuter o'chib qolardi.
+- Yosh cheklovi, diskda joy tugashi va VPN orqali ulanishda noto'g'ri xabarlar chiqardi.
+- Sozlama, tarix yoki navbat fayli buzilsa, dastur ochilmay qolishi mumkin edi.
+- Uzoq ishlaganda xotira asta-sekin ko'payib borardi, shuningdek yana ko'plab mayda xatolar.
+
+### O'zgardi
+- **"YouTube" va "Brauzer" bo'limlari olib tashlandi** (ular bilan birga xatcho'plar, brauzer tarixi, kichik oynadagi video va
+  reklama sozlamalari). YouTube videolarini "Havoladan yuklash" orqali yuklab olasiz. Sozlamalardagi
+  "YouTube'ga kirish" avvalgidek ishlaydi.
+- Trendlarda "Ko'proq ko'rsatish" tugmasi olib tashlandi.
+
 ## 1.8.0 — 2026-12-08
 
 ### Yangi

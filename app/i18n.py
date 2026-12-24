@@ -157,9 +157,9 @@ STRINGS: dict[str, dict[str, str]] = {
     "after_sleep": {"uz": "Kompyuterni uxlatish", "ru": "Перевести компьютер в сон"},
     "after_shutdown": {"uz": "Kompyuterni o'chirish", "ru": "Выключить компьютер"},
     "after_hint": {"uz": "Faqat shu seans uchun: dastur qayta ochilganda \"Hech narsa qilmaslik\"ga qaytadi. "
-                         "To'xtatilgan (⏸) yuklashlar bo'lsa, ishlamaydi.",
+                         "To'xtatilgan yuklashlar bo'lsa, ishlamaydi.",
                    "ru": "Только для этого сеанса: при следующем запуске вернётся «Ничего не делать». "
-                         "Не срабатывает, если есть приостановленные (⏸) загрузки."},
+                         "Не срабатывает, если есть приостановленные загрузки."},
     "power_title": {"uz": "Yuklashlar tugadi", "ru": "Загрузки завершены"},
     "power_sleep_in": {"uz": "Kompyuter {n} soniyadan keyin uxlatiladi.",
                        "ru": "Компьютер перейдёт в сон через {n} с."},
