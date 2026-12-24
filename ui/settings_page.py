@@ -19,7 +19,7 @@ from .theme import C
 from .widgets import CurrentStack, ElideLabel, button, label
 
 # Sozlamalar bo'limlari (yorliqlar): sahifa aylanmaydi - har bo'lim oynaga sig'adi
-TABS = ("general", "download", "account", "web", "update", "clean")
+TABS = ("general", "download", "account", "update", "clean")
 
 
 def _form() -> QFormLayout:
@@ -65,8 +65,7 @@ class SettingsPage(ScrollPage):
         form = _form()          # "Yuklash"
         gform = _form()         # "Umumiy"
         aform = _form()         # "Hisob"
-        wform = _form()         # "Brauzer"
-        self.forms = (form, gform, aform, wform)
+        self.forms = (form, gform, aform)
 
         self.ed_dir = QLineEdit(ctx.manager.out_dir())
         self.ed_dir.setReadOnly(True)
@@ -189,7 +188,7 @@ class SettingsPage(ScrollPage):
         aform.addRow(t("s_cookies"), cbox)
         self._cookie_hint()
 
-        self._build_web(wform, gform)
+        self._build_log(gform)
 
         defaults = QGridLayout()
         defaults.setHorizontalSpacing(24)
@@ -217,7 +216,7 @@ class SettingsPage(ScrollPage):
             self.cbs[key] = cb
         gform.addRow(t("s_behavior"), behavior)
 
-        for key, f in (("download", form), ("general", gform), ("account", aform), ("web", wform)):
+        for key, f in (("download", form), ("general", gform), ("account", aform)):
             fw = QWidget()
             fw.setLayout(f)
             fw.setMaximumWidth(900)
@@ -322,75 +321,8 @@ class SettingsPage(ScrollPage):
             v.setSpacing(px(12))
         self.upd_cols[0].setSpacing(px(36))
 
-    # ------------------------------------------------------------------ tozalash
-    def _build_web(self, form, gform):
-        """Ichki brauzer va pleer: reklama bloklash, SponsorBlock; xatolar jurnali."""
-        from app.sponsorblock import CATEGORIES
-        s = self.ctx.settings
-        box = QVBoxLayout()
-        box.setSpacing(6)
-        self.cb_adblock = QCheckBox(t("web_adblock"))
-        self.cb_adblock.setChecked(bool(s.get("adblock")))
-        self.cb_adblock.toggled.connect(lambda on: self._web_opt("adblock", bool(on)))
-        box.addWidget(self.cb_adblock)
-        box.addWidget(label(t("web_adblock_hint"), "Small", wrap=True))
-        self.cb_sb = QCheckBox(t("web_sponsorblock"))
-        self.cb_sb.setChecked(bool(s.get("sponsorblock")))
-        self.cb_sb.toggled.connect(lambda on: self._web_opt("sponsorblock", bool(on)))
-        box.addWidget(self.cb_sb)
-        cols = QHBoxLayout()
-        cols.setContentsMargins(24, 0, 0, 0)
-        cols.setSpacing(24)
-        col_l, col_r = QVBoxLayout(), QVBoxLayout()
-        for c in (col_l, col_r):
-            c.setSpacing(8)
-            cols.addLayout(c)
-        cols.addStretch(1)
-        self.sb_cbs: dict[str, QCheckBox] = {}
-        on = set(s.get("sb_categories") or [])
-        for i, cat in enumerate(CATEGORIES):
-            cb = QCheckBox(t("sb_" + cat))
-            cb.setChecked(cat in on)
-            cb.toggled.connect(lambda _on: self._sb_cats())
-            (col_l if i % 2 == 0 else col_r).addWidget(cb)
-            self.sb_cbs[cat] = cb
-        box.addLayout(cols)
-        # so'zi ko'chadigan izoh bilan bitta qatorda Qt kataklarni siqib qo'ymasin
-        for cb in (self.cb_adblock, self.cb_sb, *self.sb_cbs.values()):
-            cb.setMinimumHeight(max(24, cb.sizeHint().height()))
-        self._sb_enable()
-        form.addRow(t("s_web"), box)
-        self.web_box = box
-
-        # "Brauzer" bo'limi: bosh sahifa, qidiruv tizimi, ma'lumotlarni tozalash (profil YouTube bilan umumiy)
-        self.ed_home = QLineEdit(s.get("browser_home") or "")
-        self.ed_home.setPlaceholderText(t("browser_home_ph"))
-        self.ed_home.editingFinished.connect(self._browser_home)
-        form.addRow(t("s_browser_home"), self.ed_home)
-        from app.config import SEARCH_ENGINES
-        self.cmb_engine = QComboBox()
-        for key in SEARCH_ENGINES:
-            self.cmb_engine.addItem(t("engine_" + key), key)
-        self.cmb_engine.setCurrentIndex(max(0, self.cmb_engine.findData(s.get("search_engine"))))
-        self.cmb_engine.currentIndexChanged.connect(lambda i: s.set("search_engine", self.cmb_engine.itemData(i)))
-        form.addRow(t("s_search_engine"), self.cmb_engine)
-        self.btn_clear_cookies = button(t("browser_clear_cookies"))
-        self.btn_clear_cache = button(t("browser_clear_cache"))
-        self.btn_clear_hist = button(t("browser_clear_history"))
-        self.btn_clear_cookies.clicked.connect(lambda: self.ctx.clear_browser_cookies())
-        self.btn_clear_cache.clicked.connect(self._clear_web_cache)
-        self.btn_clear_hist.clicked.connect(self._clear_web_history)
-        from .links_page import FlowLayout
-        dw = QWidget()
-        drow = FlowLayout(dw, spacing=6)          # tor oynada keyingi qatorga o'tadi
-        for b in (self.btn_clear_cookies, self.btn_clear_cache, self.btn_clear_hist):
-            drow.addWidget(b)
-        dbox = QVBoxLayout()
-        dbox.setSpacing(6)
-        dbox.addWidget(dw)
-        dbox.addWidget(label(t("browser_data_hint"), "Small", wrap=True))
-        form.addRow(t("s_browser_data"), dbox)
-
+    # ------------------------------------------------------------------ jurnal
+    def _build_log(self, gform):
         lbox = QVBoxLayout()
         lbox.setSpacing(6)
         self.btn_log = button(t("log_open"), None, "folder")
@@ -402,47 +334,6 @@ class SettingsPage(ScrollPage):
         self.lbl_log = label(t("log_hint"), "Small", wrap=True)
         lbox.addWidget(self.lbl_log)
         gform.addRow(t("s_log"), lbox)
-
-    def _browser_home(self):
-        from .web import to_url
-        text = self.ed_home.text().strip()
-        url = to_url(text, self.ctx.settings.get("search_engine")) if text else ""
-        if url != text:
-            self.ed_home.setText(url)
-        self.ctx.settings.set("browser_home", url)
-
-    def _clear_web_cache(self):
-        from . import web
-        if web.available()[0]:
-            web.clear_cache()
-        self.ctx.toast(t("browser_cleared"))
-
-    def _clear_web_history(self):
-        from . import web
-        if web.available()[0]:
-            web.clear_history()
-        for p in getattr(getattr(self.ctx, "browser", None), "tabs", []):
-            if p.view is not None:
-                p.view.history().clear()
-                p._nav_state()
-        yt = getattr(self.ctx, "youtube", None)
-        if yt is not None and yt.view is not None:
-            yt.view.history().clear()
-            yt._nav_state()
-        self.ctx.toast(t("browser_cleared"))
-
-    def _web_opt(self, key: str, on: bool):
-        self.ctx.settings.set(key, on)
-        self._sb_enable()
-        self.ctx.apply_web_settings()
-
-    def _sb_cats(self):
-        self.ctx.settings.set("sb_categories", [c for c, cb in self.sb_cbs.items() if cb.isChecked()])
-        self.ctx.apply_web_settings()
-
-    def _sb_enable(self):
-        for cb in self.sb_cbs.values():
-            cb.setEnabled(self.cb_sb.isChecked())
 
     def log_path(self) -> str:
         from app.paths import data_dir
@@ -458,6 +349,7 @@ class SettingsPage(ScrollPage):
         from .downloads_page import open_folder
         open_folder(path)
 
+    # ------------------------------------------------------------------ tozalash
     def _build_clean(self, lay):
         from app.cleanup import KEYS
         lay.addWidget(label(t("clean_hint"), "Muted", wrap=True))
@@ -548,10 +440,6 @@ class SettingsPage(ScrollPage):
         self.btn_clean_refresh.setEnabled(False)
         self.lbl_clean.setText(t("clean_scanning"))
         keep, busy = self._clean_args()
-        from .web import profile_alive
-        prof = profile_alive()
-        if prof is not None and "web" in keys:
-            prof.clearHttpCache()          # brauzer ishlayotgan bo'lsa, keshni o'zi tozalaydi (fayllar band)
 
         def work():
             # o'chirishdan oldin qayta ko'riladi: shu orada navbatga qo'shilganlar o'chib ketmasin
@@ -631,7 +519,7 @@ class SettingsPage(ScrollPage):
         self._login_source_changed()
 
     def _login_source_changed(self):
-        """Kukilar manbai qo'lda o'zgardi: "YouTube'ga kirish" holati (tugmalar, ichki brauzer) yangilansin."""
+        """Kukilar manbai qo'lda o'zgardi: "YouTube'ga kirish" holati (tugmalar) yangilansin."""
         if self.yt is not None:
             self.yt.changed.emit()
         else:

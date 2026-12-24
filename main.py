@@ -60,12 +60,6 @@ def main() -> int:
     from ui.theme import ThemeManager, app_font
 
     QApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
-    QApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)  # ichki brauzer (WebEngine) uchun
-    # media tugmalarni Chromium o'zi ushlamasin (yashirin pleer sahifasini to'g'ridan-to'g'ri to'xtatib qo'yardi):
-    # ularni dastur o'zi boshqaradi (ui/mediakeys.py)
-    flags = os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", "")
-    if "HardwareMediaKeyHandling" not in flags:
-        os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = (flags + " --disable-features=HardwareMediaKeyHandling").strip()
     app = QApplication(sys.argv)
     app.setApplicationName("YuklaPro")
     # oyna yopilsa dastur trayda qolishi mumkin (fonda ishlash); haqiqiy chiqish MainWindow.closeEvent/quit_app da
@@ -208,9 +202,11 @@ def main() -> int:
         def flush_reports():
             from app import report
             if report.pending():
-                from ui.async_util import run_async
                 run_async(report.flush_outbox)
         QTimer.singleShot(20000, flush_reports)   # internet yo'qligida saqlangan "Muammo haqida xabar"lar
+    from app import cleanup
+    from ui.async_util import run_async
+    QTimer.singleShot(5000, lambda: run_async(cleanup.drop_old_browser))
     if getattr(sys, "frozen", False):  # oldingi yangilanishdan qolgan eski fayllar (eski jarayon yopilgach)
         QTimer.singleShot(5000, _cleanup_update)
     rc = app.exec()
@@ -290,7 +286,6 @@ def selftest(ytdlp_source: str) -> int:
         import yt_dlp
         import ytmusicapi
         from ytmusicapi import YTMusic
-        from PySide6 import QtWebEngineCore, QtWebEngineWidgets  # noqa: F401
         from app.paths import find_tool, subprocess_flags
         YTMusic(language="ru")  # tarjima fayllari .exe ichida bormi
         lines.append(f"yt-dlp {yt_dlp.version.__version__} ({ytdlp_source})")
@@ -307,8 +302,6 @@ def selftest(ytdlp_source: str) -> int:
         from app import changelog
         from app.paths import APP_VERSION
         from ui import about_dialog, sidebar, spinner, whats_new  # noqa: F401
-        from app import bookmarks  # noqa: F401
-        from ui import browser, pip, start_page  # noqa: F401  (1.8.0: "Brauzer" bo'limi, PiP)
         for lang in ("uz", "ru"):          # "Nima yangi" oynasi uchun CHANGELOG .exe ichida bo'lishi shart
             news = changelog.load(lang)
             has = bool(news) and news[0]["version"] == APP_VERSION
@@ -325,9 +318,9 @@ def selftest(ytdlp_source: str) -> int:
                             "-c:a", "libmp3lame", "-b:a", "320k", out], check=True,
                            creationflags=subprocess_flags())
             lines.append(f"mp3 test: {os.path.getsize(out)} bayt")
-            web_ok, web_msg = _selftest_web(ff, os.path.dirname(out))
-            lines.append(web_msg)
-            ok = ok and web_ok
+            pl_ok, pl_msg = _selftest_player(ff, os.path.dirname(out))
+            lines.append(pl_msg)
+            ok = ok and pl_ok
     except Exception:
         ok = False
         lines.append(traceback.format_exc())
@@ -343,46 +336,41 @@ def selftest(ytdlp_source: str) -> int:
     return 0 if ok else 1
 
 
-def _selftest_web(ff: str, workdir: str) -> tuple[bool, str]:
-    """Ichki brauzer (Qt WebEngine): QtWebEngineProcess ishga tushadimi, sahifa ochiladimi, video (VP9/Opus -
-    YouTube formati) ijro etiladimi. Internetsiz: lokal fayl."""
+def _selftest_player(ff: str, workdir: str) -> tuple[bool, str]:
+    """Onlayn pleer to'liq zanjiri internetsiz: lokal server -> yt-dlp -> xotira -> ffmpeg -> QtMultimedia.
+    Ovoz qurilmasi yo'q kompyuterda (server) "nodev" ham yaxshi natija: qo'shiq dekod bo'lgan."""
     import subprocess
-    import time
+    import threading
+    from functools import partial
+    from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
     from app.paths import subprocess_flags
-    from PySide6.QtCore import QCoreApplication, Qt, QUrl
-    from PySide6.QtWidgets import QApplication
+    from PySide6.QtCore import QCoreApplication
+    from ui.stream_audio import StreamAudio
 
-    clip = os.path.join(workdir, "w.webm")
-    subprocess.run([ff, "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=25:duration=6",
-                    "-f", "lavfi", "-i", "sine=duration=6", "-c:v", "libvpx-vp9", "-b:v", "300k", "-deadline",
-                    "realtime", "-c:a", "libopus", "-shortest", clip], check=True, creationflags=subprocess_flags())
-    html = os.path.join(workdir, "w.html")
-    with open(html, "w", encoding="utf-8") as f:
-        f.write('<html><body><video id="v" src="w.webm" autoplay muted></video></body></html>')
-    if QCoreApplication.instance() is None:
-        QApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
-    app = QCoreApplication.instance() or QApplication(sys.argv[:1])
-    from ui import web
-    from PySide6.QtWebEngineCore import QWebEnginePage
-    page = QWebEnginePage(web.profile())
-    web._settings(page)
-    loaded, res = [], []
-    page.loadFinished.connect(loaded.append)
-    page.setUrl(QUrl.fromLocalFile(html))
-    end, nxt = time.time() + 30, 0.0
-    while time.time() < end and not (res and isinstance(res[-1], (int, float)) and res[-1] > 1.0):
+    subprocess.run([ff, "-loglevel", "error", "-y", "-f", "lavfi", "-i", "sine=duration=3", "-c:a", "libopus",
+                    os.path.join(workdir, "p.webm")], check=True, creationflags=subprocess_flags())
+    app = QCoreApplication.instance() or QCoreApplication(sys.argv[:1])
+    server = ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, directory=workdir))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    os.environ["NO_PROXY"] = "127.0.0.1"        # tizim proksisi lokal serverga aralashmasin
+    player = StreamAudio()
+    res = []
+    top = 0.0                  # karta haqiqatan eshittirgan joy
+    player.ended.connect(lambda: res.append("tugadi"))
+    player.failed.connect(lambda e: res.append(f"XATO: {e}"))
+    player.state.connect(lambda st: st.get("nodev") and res.append("dekod bo'ldi, ovoz qurilmasi yo'q"))
+    player.set_volume(0)
+    player.load("selftest", f"http://127.0.0.1:{server.server_port}/p.webm")
+    end = time.time() + 60
+    while time.time() < end and not res:
         app.processEvents()
+        top = max(top, player.position())
         time.sleep(0.02)
-        if loaded and time.time() >= nxt:
-            nxt = time.time() + 0.5
-            page.runJavaScript("(function(){var v=document.getElementById('v');return v?v.currentTime:-1})()",
-                               0, res.append)
-    t = res[-1] if res else None
-    ok = bool(loaded and loaded[0]) and isinstance(t, (int, float)) and t > 1.0
-    page.setUrl(QUrl("about:blank"))
-    page.deleteLater()
-    app.processEvents()
-    return ok, f"brauzer test: sahifa {'ochildi' if loaded and loaded[0] else 'OCHILMADI'}, video vaqti {t}"
+    msg = res[0] if res else "XATO: 60 s ichida natija yo'q"
+    ok = top > 2 if msg == "tugadi" else not msg.startswith("XATO")
+    player.stop()
+    server.shutdown()
+    return ok, f"pleer test: {msg} (eshittirildi: {top:.1f} s)"
 
 
 if __name__ == "__main__":

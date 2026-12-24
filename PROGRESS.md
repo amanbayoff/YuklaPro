@@ -405,6 +405,10 @@ pytest 171/6 skip, smoke 223/223. Qo'lda tekshirilmagan: haqiqiy music.youtube.c
       yuklash, bitta qo'shiqda "Qayta yuklansinmi?", tarixda belgi, ZIP yo'li tarixda; disk fonda tekshiriladi.
       2-agent: Top (RU) "Top 100 Music Videos"dan; koreyscha kabi nomlar bitta kalitga tushib "yuklangan" bo'lib qolardi.
       Test: test_feedback_bg_trend, test_core, test_queue, smoke 316/316. Apple reytingi bulutda jonli tekshirilmagan (yopiq).
-- [ ] WP2. Onlayn pleer (Chromium'siz), YouTube va Brauzer bo'limlarini olib tashlash.
+- [x] WP2. Onlayn pleer: `app/stream.py` (yt-dlp havola + xotira + ffmpeg PCM) -> `ui/stream_audio.py` (QAudioSink), diskka
+      yozilmaydi; xatoda xabar va keyingi qo'shiq, "Yuklab olish" tugmasi. YouTube/Brauzer bo'limlari va Chromium olib tashlandi.
+      2-agent: kukilar nusxasi oqimdan keyin qolib eski hisob ishlatilardi; oflayn kutish urinishlarni sarflardi; uzoq
+      yig'ilishdan keyin karta "qotgan" deb qayta ochilardi. Testlar: `tests/test_stream.py`, `widgets_ui2.py`, `test_180.py`.
+      Cheklov: m3u8 (kam uchraydi) da surish aniq emas.
 - [ ] WP3. Yangi dizayn.
 - [ ] WP4. To'liq tekshiruv va optimizatsiya.

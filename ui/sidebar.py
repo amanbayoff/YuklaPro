@@ -4,8 +4,7 @@ Yig'ilganda (rail > 0) panel butunlay yo'qolmaydi: tor ustunda faqat belgilar qo
 
 Surish:
 - sichqoncha / sensorli ekran: oynaning chap chetidan o'ngga sudrash - ochadi; panelning bo'sh joyidan chapga - yopadi;
-- touchpad: ikki barmoq bilan gorizontal surish (o'ngga - ochadi, chapga - yopadi); ichki brauzer
-  sahifasi ustida emas (u surishni o'zi ishlatadi).
+- touchpad: ikki barmoq bilan gorizontal surish (o'ngga - ochadi, chapga - yopadi).
 """
 from __future__ import annotations
 
@@ -52,7 +51,6 @@ class Sidebar(QObject):
         self.side, self.root, self.settings, self.width = side, root, settings, width
         self.rail = rail            # yig'ilgandagi kenglik (0 - butunlay yashiriladi)
         self.open = bool(settings.get("sidebar_open"))
-        self.suspended = False
         self.anim = QVariantAnimation(self)
         self.anim.setDuration(180)
         self.anim.setEasingCurve(QEasingCurve.Type.OutCubic)
@@ -110,14 +108,9 @@ class Sidebar(QObject):
     def _place_edge(self):
         self.edge.setGeometry(0, 0, EDGE_W, self.root.height())
         # tor ustun bo'lsa chetdagi zona kerak emas: ustunning o'zidan o'ngga surish ochadi
-        self.edge.setVisible(not self.open and not self.suspended and self.rail <= 0)
+        self.edge.setVisible(not self.open and self.rail <= 0)
         if self.edge.isVisible():
             self.edge.raise_()
-
-    def suspend(self, on: bool):
-        """Butun ekran (immersive) rejimida surish ishlamaydi."""
-        self.suspended = on
-        self._place_edge()
 
     def relayout(self):
         """Oyna o'lchami o'zgarganda (MainWindow.resizeEvent)."""
@@ -145,13 +138,12 @@ class Sidebar(QObject):
             return False
         if obj is self.root and et == QEvent.Type.Wheel:
             # bolalar qabul qilmagan (yuqoriga uzatilgan) gorizontal surishlar shu yerga keladi.
-            # Ilova darajasidagi filtr ishlatilmaydi: Qt WebEngine bilan birga jarayon yiqiladi.
             self.wheel(e.pixelDelta().x() or e.angleDelta().x(), e.pixelDelta().y() or e.angleDelta().y())
         return False
 
     def wheel(self, dx: float, dy: float, widget: QWidget | None = None, now: float | None = None) -> bool:
         """Touchpad gorizontal surish. Gorizontal aylantiriladigan joyda (karusel) ishlamaydi."""
-        if self.suspended or not dx or abs(dx) < 2 * abs(dy):
+        if not dx or abs(dx) < 2 * abs(dy):
             return False
         w = widget
         while w is not None:

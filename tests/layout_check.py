@@ -9,7 +9,7 @@ def rect_in(w: QWidget, top: QWidget) -> QRect:
 
 
 def allowed_scroll(sb: QScrollBar, page) -> bool:
-    """Ruxsat etilgan aylantirish: qo'shiqlar ro'yxati, yuklashlar navbati/tarixi, ichki brauzer."""
+    """Ruxsat etilgan aylantirish: qo'shiqlar ro'yxati, yuklashlar navbati/tarixi."""
     from ui.track_list import TrackListView
     w = sb.parentWidget()
     while w is not None and w is not page:

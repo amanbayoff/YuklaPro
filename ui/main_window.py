@@ -22,15 +22,12 @@ from .pages import ArtistPage, HomePage, SearchPage
 from .player import MiniPlayer
 from .settings_page import SettingsPage
 from .async_util import run_async
-from .browser import BrowserSection
-from .web import BrowserPage
 from .theme import C
 from .titlebar import DragArea, ResizeGrips, WindowButtons, frameless_flags, round_corners
 from .update_bar import UpdateBar
 from .widgets import CurrentStack, GradientBackground, Toast, ask, button, label, refresh_icons
 
-HOME, SEARCH, ARTIST, DOWNLOADS, SETTINGS, YOUTUBE, LINKS, BROWSER = range(8)
-WEB_PAGES = (YOUTUBE, BROWSER)
+HOME, SEARCH, ARTIST, DOWNLOADS, SETTINGS, LINKS = range(6)
 SIDE_W, RAIL_W = 232, 72      # yon panel: to'liq / yig'ilgan (faqat belgilar)
 WM_POWERBROADCAST, PBT_APMRESUMESUSPEND, PBT_APMRESUMEAUTOMATIC = 0x0218, 0x0007, 0x0012
 
@@ -85,7 +82,6 @@ class MainWindow(QMainWindow):
         self.nav = QButtonGroup(self)
         self.nav_btns = {}
         for idx, key, ic in ((HOME, "nav_home", "home"), (SEARCH, "nav_search", "search"),
-                             (YOUTUBE, "nav_youtube", "youtube"), (BROWSER, "nav_browser", "globe"),
                              (LINKS, "nav_links", "link"),
                              (DOWNLOADS, "nav_downloads", "download"), (SETTINGS, "nav_settings", "settings")):
             b = button("  " + t(key), "Nav", ic)
@@ -148,11 +144,8 @@ class MainWindow(QMainWindow):
         self.artist = ArtistPage(self)
         self.downloads = DownloadsPage(self)
         self.settings_page = SettingsPage(self)
-        self.youtube = BrowserPage(self)     # ichki brauzer (youtube.com)
         self.links = LinksPage(self)
-        self.browser = BrowserSection(self)  # "Brauzer": oddiy brauzer yorliqlar bilan (profil YouTube bilan umumiy)
-        for w in (self.home, self.search_page, self.artist, self.downloads, self.settings_page,
-                  self.youtube, self.links, self.browser):
+        for w in (self.home, self.search_page, self.artist, self.downloads, self.settings_page, self.links):
             self.stack.addWidget(w)
         self.panels = [self.home.panel, self.search_page.panel, self.artist.panel, self.links.panel]
 
@@ -203,28 +196,15 @@ class MainWindow(QMainWindow):
         self.btn_quit.clicked.connect(self.quit_app)
         self.theme.changed.connect(self._theme_changed)
         self.player.playing_changed.connect(self._playing_changed)
-        # Bir vaqtda bitta ovoz manbai: YouTube, "Brauzer" va pastki pleer - qaysi biri boshlansa, qolganlari
-        # pauza (pauza qilingan manba o'zi davom etmaydi).
-        for web_page in (self.youtube, self.browser):
-            web_page.video_playing.connect(lambda on, w=web_page: on and self._source_started(w))
-            web_page.media_started.connect(lambda w=web_page: self._source_started(w))
-            web_page.login_requested.connect(self._web_login)
-        self.player.user_play.connect(self._music_user_play)
+        self.player.download_requested.connect(self._download_current)
         self.player.state_changed.connect(self._update_tray)
-        # oddiy fayl yuklashlari (pdf, zip, rasm...) ichki brauzerdan - "Yuklashlar" sahifasiga
-        from . import web as _web
-        _web.set_download_handler(self._web_download)
-        # Sarlavha tugmalari: YouTube/Brauzer bo'limida - "Yig'ish", boshqalarida (ijro bo'lsa) - "Mini-pleer"
+        # Sarlavha tugmalari: pleerda qo'shiq bo'lsa "Yig'ish" o'rnida "Mini-pleer"
         self.mini = None
         self.win_btns.btn_mini.clicked.connect(self.open_mini)
         self.player.state_changed.connect(self._sync_mini_btn)
         self.mediakeys = None
         self._tray_menu = None
-        self.apply_web_settings()
         yt_login = getattr(app_ctx, "yt_login", None)
-        if yt_login is not None:
-            yt_login.changed.connect(self._sync_web_login)
-        self._sync_web_login()
         self.player.restore_state()
         self.player.login_hint = lambda: yt_login is not None and yt_login.info() is None
         self.manager.item_changed.connect(self._item_changed)
@@ -290,113 +270,22 @@ class MainWindow(QMainWindow):
         if self._check_again:
             self.check_files()
 
-    def web_pages(self):
-        return (self.youtube, self.browser)
-
-    def pause_web(self):
-        for w in self.web_pages():
-            w.pause()
-
-    def watching_id(self):
-        from .web import video_id
-        return video_id(self.youtube.url()) if self.stack.currentIndex() == YOUTUBE else ""
-
-    def open_video(self, m, queue=None):
-        """Video endi ichki brauzerda (YouTube'ning o'z sahifasida) ochiladi. Musiqa video ovoz bilan boshlanganda
-        pauza bo'ladi (bir vaqtda bitta ovoz manbai; o'zi qayta yoqilmaydi)."""
-        self._back.clear()
-        self._set_page(YOUTUBE)
-        self.youtube.open(m.url)
-
-    def open_links(self, url: str):
-        """Brauzerdan "Boshqa formatlar va pleylist": havoladan yuklash sahifasida tahlil."""
-        self.links.input.setPlainText(url)
-        self.show_page(LINKS)
-        self.links.analyze()
-
-    def set_immersive(self, on: bool):
-        """Video butun ekranga: yon panel, qidiruv va pleer yashiriladi."""
-        ws = (self.side, self.topw, self.update_bar, self.player)
-        if on:
-            self._imm_vis = [w.isVisible() for w in ws]
-            for w in ws:
-                w.hide()
-            self.sidebar.suspend(True)
-        else:
-            self.sidebar.suspend(False)
-            for w, vis in zip(ws, getattr(self, "_imm_vis", [True] * len(ws))):
-                w.setVisible(vis)
-
     def playing_id(self):
         return self._playing
 
     def play(self, tr, queue=None):
-        if isinstance(tr, Media):
-            if tr.kind == "image":
-                from PySide6.QtCore import QUrl
-                from PySide6.QtGui import QDesktopServices
-                QDesktopServices.openUrl(QUrl(tr.image_url or tr.url))
-                return
-            self.open_video(tr, queue)
+        if getattr(tr, "kind", "") == "image":
+            self.toast(t("play_image"))
             return
-        self.pause_web()
         self.player.play_track(tr, queue)
 
-    # ------------------------------------------------------------ musiqa <-> YouTube bo'limi
-    def _source_started(self, src):
-        """Ichki brauzer bo'limida (YouTube yoki "Brauzer") ovoz boshlandi: boshqa manbalar pauza."""
-        if getattr(self, "_closing", False):
-            return
-        for w in self.web_pages():
-            if w is not src and w.view is not None:
-                w.pause()
-        self.player.pause()
-        self._update_tray()
-
-    def _music_user_play(self):
-        """Foydalanuvchi pastki pleerda ▶ bosdi: ichki brauzerdagi video/audio to'xtatiladi."""
-        for w in self.web_pages():
-            if w.playing or w.view is not None:
-                w.pause()
-
-    def apply_web_settings(self):
-        from . import web
-        s = self.settings
-        web.configure(s.get("adblock"), s.get("sponsorblock"), s.get("sb_categories"))
-
-    def _sync_web_login(self):
-        """"YouTube'ga kirish" hisobi ichki brauzerga ham (chiqilsa - u yerdan ham chiqiladi)."""
-        from app.browser_login import cookies_path
-        from . import web
-        yt = getattr(self.app_ctx, "yt_login", None)
-        path = cookies_path() if (yt is not None and yt.info() is not None) else ""
-        if web.set_login_file(path):
-            # keyingi aylanishda: bu chaqiruv brauzer navigatsiyasi ichidan kelishi mumkin (kirish so'rovi ->
-            # Sozlamalar -> holat o'zgardi) - navigatsiya ichida yangi navigatsiya Chromium'ni yiqitadi
-            QTimer.singleShot(0, self, self._reload_web)
-
-    def _exit_web_fullscreen(self):
-        """Ichki brauzerdagi video butun ekranda bo'lsa - chiqiladi (sahifa o'zi panelni qaytaradi)."""
-        for w in self.web_pages():
-            if w.fullscreen and w.view is not None:
-                from PySide6.QtWebEngineCore import QWebEnginePage
-                w.view.page().triggerAction(QWebEnginePage.WebAction.ExitFullScreen)
-
-    def _reload_web(self):
-        for w in self.web_pages():
-            w.reload()
-
-    def _web_login(self):
-        """Ichki brauzerda Google kirish sahifasi (yoki kirish oynasi) ochilmoqchi bo'ldi ("Obuna bo'lish", "Kirish"
-        va h.k.): Google u yerda kirishga ruxsat bermaydi - o'rniga Sozlamalardagi "YouTube'ga kirish" bo'limi.
-        Signal web.Page dan navigatsiya tugagach (QTimer 0) keladi."""
-        if getattr(self, "_closing", False):
-            return
-        self._exit_web_fullscreen()
-        if self.bg.active or not self.isVisible():
-            self.bring_to_front()
-        self.toast(t("web_login_hint"))
-        self.open_cookie_settings()
+    def _download_current(self):
+        """Pleerdagi "Yuklab olish": hozirgi qo'shiq (havoladan ochilgani - o'sha sahifada tanlangan formatda)."""
+        tr = self.player.current
+        if isinstance(tr, Media):
+            self.links._download([tr], False, False, False)
+        else:
+            self.download([tr], tr.title, False, False, False)
 
     # ------------------------------------------------------------ media tugmalar va tray
     def _media_key(self, name: str):
@@ -490,10 +379,6 @@ class MainWindow(QMainWindow):
         self._set_page(idx)
 
     def _set_page(self, idx):
-        prev = self.stack.currentIndex()
-        if prev in WEB_PAGES and idx != prev:
-            # boshqa bo'limga o'tilsa video fonda o'ynab qolmasin (PiP oynasi o'ynayveradi)
-            (self.youtube if prev == YOUTUBE else self.browser).pause(pip=False)
         self.stack.setCurrentIndex(idx)
         page = self.stack.currentWidget()
         if getattr(page, "_scaled_at", None) != scale.factor():
@@ -507,24 +392,10 @@ class MainWindow(QMainWindow):
         b = self.nav_btns.get(nav_idx)
         if b:
             b.setChecked(True)
-        self._sync_mini_btn()
-        ph = {YOUTUBE: "yt_search_ph", BROWSER: "browser_search_ph"}.get(idx, "search_ph")
-        self.search.setPlaceholderText(t(ph))
-        if idx == YOUTUBE:
-            self.youtube.ensure_loaded()
-        elif idx == BROWSER:
-            self.browser.ensure_loaded()
 
     def _do_search(self):
         q = self.search.text().strip()
         if not q:
-            return
-        cur = self.stack.currentIndex()
-        if cur == YOUTUBE:      # YouTube bo'limida: qidiruv/havola ichki brauzerda ochiladi
-            self.youtube.search(q)
-            return
-        if cur == BROWSER:      # "Brauzer": havola ochiladi, matn - tanlangan qidiruv tizimida
-            self.browser.search(q)
             return
         if media.find_urls(q):  # havola qo'yildi -> havoladan yuklash
             self.links.input.setPlainText(q)
@@ -550,8 +421,6 @@ class MainWindow(QMainWindow):
 
     def _playing_changed(self, vid):
         self._playing = vid
-        if vid:
-            self.pause_web()       # o'z pleerimizda qo'shiq boshlandi
         for p in self.panels:
             p.view.viewport().update()
 
@@ -837,38 +706,6 @@ class MainWindow(QMainWindow):
             self.toast(t("yt_ok"))
             self.activateWindow()
 
-    def open_browser_settings(self):
-        """"Brauzer" panelidagi ⚙: Sozlamalar -> "Brauzer" bo'limi."""
-        self.show_page(SETTINGS)
-        self.settings_page.show_tab("web")
-
-    def clear_browser_cookies(self) -> bool:
-        """Sozlamalar -> "Brauzer": kukilarni tozalash (profil umumiy - YouTube hisobidan ham chiqiladi)."""
-        if not ask(self, t("browser_clear_cookies"), t("browser_clear_cookies_q")):
-            return False
-        from . import web
-        web.clear_cookies()
-        yt = getattr(self.app_ctx, "yt_login", None)
-        if yt is not None and yt.info() is not None:
-            yt.logout()                 # dastur holati ham "chiqilgan" (yuklashlar kukisiz)
-        QTimer.singleShot(0, self, self._reload_web)
-        self.toast(t("browser_cleared"))
-        return True
-
-    def _web_download(self, req):
-        """Ichki brauzerda oddiy fayl yuklandi (pdf, zip, rasm...): yuklash papkasiga, "Yuklashlar" ro'yxatiga."""
-        from app.downloader import unique_path
-        d = self.manager.out_dir()
-        os.makedirs(d, exist_ok=True)
-        name = os.path.basename(req.downloadFileName() or req.suggestedFileName() or "") or "download"
-        path = unique_path(os.path.join(d, name))
-        req.setDownloadDirectory(os.path.dirname(path))
-        req.setDownloadFileName(os.path.basename(path))
-        req.accept()
-        self.downloads.add_web_download(req)
-        self.toast(t("web_file_started", name=os.path.basename(path)))
-        self._update_dl_badge()
-
     def open_cookie_settings(self):
         self.update_bar.hide()
         self.show_page(SETTINGS)
@@ -902,18 +739,17 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------ mini-pleer (ui/mini_player.py)
     def _sync_mini_btn(self):
-        """YouTube va "Brauzer" bo'limida - oddiy "Yig'ish"; boshqa bo'limlarda uning o'rnida "Mini-pleer"
-        (pleerda qo'shiq bo'lmasa mini-pleer bo'sh bo'lardi - unda ham "Yig'ish")."""
+        """Pleerda qo'shiq bo'lsa "Mini-pleer", bo'lmasa oddiy "Yig'ish" (mini-pleer bo'sh bo'lardi)."""
         if not hasattr(self, "win_btns") or not hasattr(self, "player"):
             return
-        mini = self.player.has_media() and self.stack.currentIndex() not in WEB_PAGES
+        mini = self.player.has_media()
         for b, on in ((self.win_btns.btn_mini, mini), (self.win_btns.btn_min, not mini)):
             if b.isVisibleTo(self.win_btns) != on:
                 b.setVisible(on)
 
     def open_mini(self):
-        """Asosiy oyna yashiriladi va yengil fon rejimi (ichki brauzer sahifalari uxlaydi, keshlar bo'shaydi,
-        ustuvorlik pasayadi - musiqa o'ynayveradi va pleer bo'shatilmaydi), o'ng pastda mini-pleer."""
+        """Asosiy oyna yashiriladi va yengil fon rejimi (keshlar bo'shaydi, ustuvorlik pasayadi - musiqa
+        o'ynayveradi va pleer bo'shatilmaydi), o'ng pastda mini-pleer."""
         if not self.player.has_media():
             return None
         from .mini_player import MiniPlayer
@@ -921,7 +757,6 @@ class MainWindow(QMainWindow):
             self.mini = MiniPlayer(self.player)
             self.mini.restore_requested.connect(self.close_mini)
             self.mini.quit_requested.connect(self.quit_app)
-        self._exit_web_fullscreen()
         if self.isFullScreen():
             self.showNormal()
         scr = self.screen()
@@ -929,7 +764,7 @@ class MainWindow(QMainWindow):
         self.mini.sync()
         self.mini.place(scr)
         self.hide()
-        self.bg.enter(light=True)       # oyna yashirilgandan keyin: Qt faqat ko'rinmas sahifani uxlata oladi
+        self.bg.enter(light=True)
         self.mini.show()
         self.mini.raise_()
         return self.mini
@@ -1007,8 +842,6 @@ class MainWindow(QMainWindow):
             self.mini = None
         self.player.save_state()
         self.player.stop()
-        for w in self.web_pages():
-            w.shutdown()
         if self.mediakeys is not None:
             self.mediakeys.unregister()
         self.bg.leave()

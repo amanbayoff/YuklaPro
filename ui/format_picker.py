@@ -101,21 +101,3 @@ def describe(o: dict) -> str:
         a = o.get("afmt", "mp3")
         return f"{a.upper()}" + ("" if a in ("flac", "wav") else f" {o.get('kbps', 320)} kbps")
     return t("fmt_original")
-
-
-PRESETS = [
-    ("preset_best", {"mode": "video", "height": 0, "container": "mp4"}),
-    ("preset_h", {"mode": "video", "height": 1080, "container": "mp4"}),
-    ("preset_h", {"mode": "video", "height": 720, "container": "mp4"}),
-    ("preset_h", {"mode": "video", "height": 480, "container": "mp4"}),
-    ("preset_h", {"mode": "video", "height": 360, "container": "mp4"}),
-    ("preset_mp3", {"mode": "audio", "afmt": "mp3", "kbps": 320}),
-    ("preset_m4a", {"mode": "audio", "afmt": "m4a", "kbps": 320}),
-]
-
-
-def preset_menu(menu, callback):
-    """Menyuga tayyor formatlarni qo'shadi; callback(opts)."""
-    for key, opts in PRESETS:
-        text = t(key, h=opts.get("height", 0))
-        menu.addAction(text, lambda o=opts: callback(dict(o)))

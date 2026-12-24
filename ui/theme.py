@@ -47,7 +47,7 @@ def _indicator_images(c: dict) -> dict:
     from app.paths import cache_dir
     from . import icons
     out = {}
-    for name, col in (("down", c["text2"]), ("up", c["text2"]), ("check", "#ffffff"), ("close", c["text2"])):
+    for name, col in (("down", c["text2"]), ("up", c["text2"]), ("check", "#ffffff")):
         path = os.path.join(cache_dir(), f"qss_{name}_{c['name']}.png").replace("\\", "/")
         if not os.path.isfile(path):
             icons.pixmap(name, col, 16).save(path)
@@ -214,21 +214,6 @@ QFrame#ActionBar {{ background: {c['bg2']}; border-top: 1px solid {c['border']};
 QFrame#MiniPlayer {{ background: {c['player']}; border: 1px solid {c['border']}; border-radius: 10px; }}
 QFrame#Player {{ background: {c['player']}; border-top: 1px solid {c['border']}; }}
 QFrame#Card {{ background: {c['bg2']}; border: 1px solid {c['border']}; border-radius: 12px; }}
-QProgressBar#WebProgress {{ background: transparent; border: none; }}
-QProgressBar#WebProgress::chunk {{ background: {c['accent']}; border-radius: 1px; }}
-QWidget#WebBar[overlay="true"] {{ background: {c['bg']}; }}
-QTabBar#BrowserTabs {{ background: transparent; }}
-QTabBar#BrowserTabs::tab {{ background: transparent; color: {c['text2']}; border: none; border-radius: 8px;
-    padding: 6px 10px; margin-right: 2px; min-width: 60px; max-width: 220px; }}
-QTabBar#BrowserTabs::tab:hover {{ background: {c['hover']}; color: {c['text']}; }}
-QTabBar#BrowserTabs::tab:selected {{ background: {c['chip']}; color: {c['text']}; }}
-QTabBar#BrowserTabs::close-button {{ image: url({img['close']}); width: 12px; height: 12px;
-    subcontrol-position: right; }}
-QTabBar#BrowserTabs::close-button:hover {{ background: {c['press']}; border-radius: 4px; }}
-QFrame#Tile {{ background: {c['bg2']}; border: 1px solid {c['border']}; border-radius: 12px; }}
-QFrame#Tile:hover {{ background: {c['hover']}; }}
-QFrame#PipWindow {{ background: #000000; border: 1px solid {c['border']}; }}
-QWidget#PipBar {{ background: {c['player']}; }}
 QFrame#Sep {{ background: {c['border']}; max-height: 1px; min-height: 1px; }}
 QScrollArea, QScrollArea > QWidget > QWidget#ScrollBody {{ background: transparent; border: none; }}
 QListView, QTreeWidget {{ background: transparent; border: none; outline: 0; }}

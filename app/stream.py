@@ -11,6 +11,7 @@ from collections import deque
 from contextlib import closing
 from urllib.parse import urlparse
 
+from .cookies import drop_copy
 from .errors import is_network
 from .paths import subprocess_flags
 
@@ -22,8 +23,8 @@ AHEAD = 256                    # o'qilayotgan joydan oldinga: 16 MB (odatda butu
 KEEP = 768                     # xotirada jami: 48 MB; uzun miksda eskilari o'chadi (kerak bo'lsa qayta olinadi)
 LONG_SEEK_S = 600              # bundan uzoqqa o'tishda ffmpeg havolani o'zi ochadi (stdin'da boshidan o'qish sekin)
 NET_WAIT_S = 180.0             # internet yo'q bo'lsa shuncha kutiladi
-NET_DELAYS = (1.0, 2.0, 4.0, 8.0)
-MAX_FAILS = 3                  # internet bor, lekin ketma-ket xato: shuncha marta qayta uriniladi
+NET_DELAYS = (1.0, 2.0, 4.0)   # internet bor, lekin ketma-ket xato: shuncha marta, shuncha kutib qayta uriniladi
+MAX_FAILS = len(NET_DELAYS)
 FORMAT = ("bestaudio[protocol^=http][protocol!*=dash]/worst[protocol^=http][protocol!*=dash]"
           "/bestaudio/worst/best")
 
@@ -37,7 +38,7 @@ class _Closed(Exception):
 def clients_for(url: str) -> tuple[str, ...]:
     """Urinishlar tartibi (yt-dlp player_client; "" - standart). android tez ochiladi (~1.3 s), standart - ~5 s."""
     host = (urlparse(url).hostname or "").lower()
-    if host == "youtu.be" or host.endswith("youtube.com"):
+    if host == "youtu.be" or f".{host}".endswith(".youtube.com"):
         return "android", "", "android"
     return "", ""
 
@@ -88,9 +89,12 @@ class Source:
 
     # ------------------------------------------------------------------ fon oqimi
     def _run(self):
+        cookies = None
         try:
             import yt_dlp
-            with yt_dlp.YoutubeDL(self._opts()) as ydl:
+            opts = self._opts()
+            cookies = opts.get("cookiefile")
+            with yt_dlp.YoutubeDL(opts) as ydl:
                 self._open(ydl)
                 with self.cond:
                     self.ready = True
@@ -101,6 +105,7 @@ class Source:
             pass
         except Exception as e:  # noqa: BLE001 - dvigatel boshqa usul bilan urinadi yoki xabar beradi
             self.error = e
+        drop_copy(cookies)
         with self.cond:
             self.net = False
             self.cond.notify_all()
@@ -111,7 +116,7 @@ class Source:
         o.update(format=FORMAT, socket_timeout=10, extractor_retries=1)
         if self.client:
             o["extractor_args"] = {"youtube": {"player_client": [self.client]}}
-            o.pop("cookiefile", None)            # android hisob bilan ishlamaydi (yt-dlp uni o'tkazib yuboradi)
+            drop_copy(o.pop("cookiefile", None))     # android hisob bilan ishlamaydi (yt-dlp uni o'tkazib yuboradi)
             o.pop("cookiesfrombrowser", None)
         return o
 
@@ -129,17 +134,19 @@ class Source:
         self._check()
         if not is_network(e):
             raise e
-        self._fails += 1
         if _online():
+            self._fails += 1               # faqat internet borida: oflayn kutish urinishlarni sarflamasin
             if self._fails > MAX_FAILS:
                 raise e
+            delay = NET_DELAYS[self._fails - 1]
         else:
             self.net = True
             now = time.monotonic()
             self._net_since = self._net_since or now
             if now - self._net_since > NET_WAIT_S:
                 raise e
-        self._sleep(NET_DELAYS[min(self._fails, len(NET_DELAYS)) - 1])
+            delay = 2.0
+        self._sleep(delay)
 
     def _open(self, ydl):
         while True:
@@ -299,6 +306,11 @@ class Decoder:
             self.cond.notify_all()
         with self.src.cond:
             self.src.cond.notify_all()
+
+    def untouched(self, start: float) -> bool:
+        """start dan boshlangan va hali o'qilmagan (oldindan tayyorlangan) - boshidan ishlatsa bo'ladi."""
+        with self.cond:
+            return self.start == start and self.total == self.buffered
 
     def read(self, n: int) -> bytes:
         """Ko'pi bilan n bayt, kutmaydi."""

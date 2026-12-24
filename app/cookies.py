@@ -37,6 +37,15 @@ def thread_copy(src: str) -> str:
     return dst
 
 
+def drop_copy(path: str | None):
+    """Oqim tugadi: nusxasi kerak emas. Qolsa, id'si takrorlangan yangi oqim eski (chiqilgan) hisobni olardi."""
+    if path and os.path.dirname(path) == _copies_dir():
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+
+
 def clear_copies():
     shutil.rmtree(os.path.join(cache_dir(), "cookies"), ignore_errors=True)
 

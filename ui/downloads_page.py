@@ -246,155 +246,11 @@ class BatchCard(QFrame):
             self.stats.setText(self.stats.text() + " · " + t("zip_saved", path=b.zip_path))
 
 
-class WebFilesCard(QFrame):
-    """Ichki brauzerdan yuklangan oddiy fayllar (pdf, zip, rasm...): QWebEngineDownloadRequest bo'yicha progress.
-    Tugagani tarixga ham yoziladi."""
-
-    def __init__(self, ctx, parent=None):
-        super().__init__(parent)
-        self.setObjectName("Card")
-        self.ctx = ctx
-        self.reqs: list = []
-        self.rows: dict[int, QTreeWidgetItem] = {}
-        self.btns: dict[int, object] = {}
-        self.meters: dict[int, object] = {}
-        self.tree = QTreeWidget()
-        self.tree.setObjectName("DlTree")
-        self.tree.setColumnCount(3)
-        self.tree.setHeaderLabels([t("web_files_name"), "", ""])
-        self.tree.setRootIsDecorated(False)
-        self.tree.setUniformRowHeights(True)
-        hdr = self.tree.header()
-        hdr.setStretchLastSection(False)
-        hdr.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        hdr.setSectionResizeMode(1, QHeaderView.ResizeMode.Interactive)
-        self.tree.setColumnWidth(1, 360)
-        hdr.setSectionResizeMode(2, QHeaderView.ResizeMode.Fixed)
-        self.tree.setColumnWidth(2, 44)
-        self.tree.itemDoubleClicked.connect(lambda it, _c: open_folder(it.data(0, Qt.ItemDataRole.UserRole)))
-        self.btn_clear = button(t("clear_finished"))
-        self.btn_clear.clicked.connect(self.clear_finished)
-        top = QHBoxLayout()
-        top.addWidget(label(t("web_files"), "H3"), 1)
-        top.addWidget(self.btn_clear)
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(18, 14, 18, 14)
-        lay.setSpacing(8)
-        lay.addLayout(top)
-        lay.addWidget(self.tree)
-        self._fit()
-
-    def _fit(self):
-        self.tree.setFixedHeight(min(px(260), px(34) + px(30) * max(1, len(self.reqs))))
-
-    @staticmethod
-    def path_of(req) -> str:
-        return os.path.join(req.downloadDirectory(), req.downloadFileName())
-
-    def add(self, req):
-        from app.rate import RateMeter
-        key = id(req)
-        self.reqs.insert(0, req)
-        row = QTreeWidgetItem([req.downloadFileName(), "", ""])
-        row.setData(0, Qt.ItemDataRole.UserRole, self.path_of(req))
-        row.setToolTip(0, self.path_of(req))
-        self.tree.insertTopLevelItem(0, row)
-        self.rows[key] = row
-        self.meters[key] = RateMeter()
-        btn = button("", "Icon", "close", tooltip=t("cancel"))
-        btn.setFixedSize(32, 26)
-        btn.clicked.connect(lambda _=False, r=req: self._action(r))
-        self.tree.setItemWidget(row, 2, btn)
-        self.btns[key] = btn
-        req.receivedBytesChanged.connect(lambda r=req: self.update_req(r))
-        req.totalBytesChanged.connect(lambda r=req: self.update_req(r))
-        req.stateChanged.connect(lambda _s, r=req: self.update_req(r))
-        self._fit()
-        self.update_req(req)
-
-    def _action(self, req):
-        from PySide6.QtWebEngineCore import QWebEngineDownloadRequest as D
-        if req.state() == D.DownloadState.DownloadInProgress:
-            req.cancel()
-        else:
-            open_folder(self.path_of(req))
-
-    def update_req(self, req):
-        from PySide6.QtWebEngineCore import QWebEngineDownloadRequest as D
-        key = id(req)
-        row = self.rows.get(key)
-        if row is None:
-            return
-        st = req.state()
-        done, total = int(req.receivedBytes()), int(req.totalBytes())
-        m = self.meters[key]
-        if st == D.DownloadState.DownloadInProgress:
-            m.update(done, max(total, 0))
-            parts = [t("st_run") + (f" {int(done * 100 / total)}%" if total > 0 else "")]
-            parts.append(f"{fmt_size(done)} / {fmt_size(total)}" if total > 0 else fmt_size(done))
-            if m.speed > 0:
-                parts.append(fmt_speed(m.speed))
-            txt, col = " · ".join(parts), C["text"]
-        elif st == D.DownloadState.DownloadCompleted:
-            txt, col = t("st_done") + " · " + fmt_size(done), C["ok"]
-        elif st == D.DownloadState.DownloadCancelled:
-            txt, col = t("st_cancel"), C["text2"]
-        elif st == D.DownloadState.DownloadInterrupted:
-            txt, col = t("st_error") + " — " + req.interruptReasonString(), C["err"]
-        else:
-            txt, col = t("st_wait"), C["text2"]
-        row.setText(1, txt)
-        row.setToolTip(1, txt)
-        row.setForeground(1, QColor(col))
-        btn = self.btns.get(key)
-        if btn is not None and st != D.DownloadState.DownloadInProgress and btn.property("icon_name") != "folder":
-            btn.setProperty("icon_name", "folder")
-            btn.setToolTip(t("open_folder"))
-            refresh_icon(btn)
-        if st == D.DownloadState.DownloadCompleted and not getattr(req, "_yp_logged", False):
-            req._yp_logged = True
-            self._to_history(req)
-
-    def _to_history(self, req):
-        """Tugagan fayl "Tarix"ga (musiqa/video yozuvlari bilan bir ro'yxatda)."""
-        from types import SimpleNamespace
-        path = self.path_of(req)
-        rec = SimpleNamespace(video_id="file:" + path, key="", file_title=req.downloadFileName(),
-                              artist_text=(req.url().host() or "").removeprefix("www."), base="")
-        try:
-            self.ctx.history.add(rec, path)
-            self.ctx.manager.history_changed.emit()
-        except Exception:  # noqa: BLE001 - tarix yozilmasa ham yuklash tugagan
-            pass
-
-    def clear_finished(self):
-        from PySide6.QtWebEngineCore import QWebEngineDownloadRequest as D
-        keep = []
-        for req in self.reqs:
-            key = id(req)
-            if req.state() in (D.DownloadState.DownloadInProgress, D.DownloadState.DownloadRequested):
-                keep.append(req)
-                continue
-            row = self.rows.pop(key, None)
-            self.btns.pop(key, None)
-            self.meters.pop(key, None)
-            if row is not None:
-                self.tree.takeTopLevelItem(self.tree.indexOfTopLevelItem(row))
-        self.reqs = keep
-        self._fit()
-        self.setVisible(bool(self.reqs))
-
-    def active(self) -> int:
-        from PySide6.QtWebEngineCore import QWebEngineDownloadRequest as D
-        return sum(1 for r in self.reqs if r.state() == D.DownloadState.DownloadInProgress)
-
-
 class DownloadsPage(ScrollPage):
     def __init__(self, ctx, parent=None):
         super().__init__(ctx, with_actions=False, parent=parent)
         self.manager = ctx.manager
         self.cards: dict[str, BatchCard] = {}
-        self.web_card = None          # ichki brauzerdan oddiy fayllar (WebFilesCard), birinchisida yaratiladi
         self.lay.addWidget(label(t("nav_downloads"), "H1"))
 
         tabs = QHBoxLayout()
@@ -535,15 +391,6 @@ class DownloadsPage(ScrollPage):
         if i == 1:
             self._fill_history()
 
-    def add_web_download(self, req):
-        """Ichki brauzerdan oddiy fayl (MainWindow._web_download): navbat ro'yxatining tepasida alohida karta."""
-        if getattr(self, "web_card", None) is None:
-            self.web_card = WebFilesCard(self.ctx)
-            self.qlay.insertWidget(0, self.web_card)
-        self.web_card.show()
-        self.web_card.add(req)
-        self.empty.hide()
-
     def _added(self, batch):
         card = BatchCard(batch, self.manager)
         self.cards[batch.id] = card
@@ -576,8 +423,7 @@ class DownloadsPage(ScrollPage):
         return sorted(cards, key=lambda c: c.batch.created, reverse=(k != "old"))
 
     def _resort(self):
-        off = 1 if getattr(self, "web_card", None) is not None else 0     # brauzer fayllari kartasi doim tepada
-        for i, card in enumerate(self._batch_order(), off):
+        for i, card in enumerate(self._batch_order()):
             if self.qlay.indexOf(card) != i:
                 self.qlay.removeWidget(card)
                 self.qlay.insertWidget(i, card)
@@ -610,9 +456,7 @@ class DownloadsPage(ScrollPage):
         for bid in list(self.cards):
             if not self.manager.get(bid):
                 self.cards.pop(bid).deleteLater()
-        if getattr(self, "web_card", None) is not None:
-            self.web_card.clear_finished()
-        self.empty.setVisible(not self.cards and not (self.web_card is not None and self.web_card.isVisible()))
+        self.empty.setVisible(not self.cards)
 
     def refresh_history(self):
         self._hist_stale = True

@@ -11,21 +11,17 @@
 YouTube Music'dan artistning barcha qo'shiqlarini topib, tanlab yoki hammasini bitta tugma bilan MP3 (320 kbps,
 ID3v2.3 teg + muqova) qilib yuklaydigan Windows ilovasi. Mashina magnitolalari uchun moslangan (xohlasangiz
 hammasi bitta `Artist.zip` ga yig'iladi, kirill→lotin). Shuningdek: YouTube video/audio, TikTok, Instagram,
-Pinterest va boshqa saytlardan yuklash, dastur ichidagi YouTube brauzeri va musiqa pleeri.
+Pinterest va boshqa saytlardan yuklash va musiqa pleeri.
 
 ## Asosiy imkoniyatlar
 
 - **Musiqa** — bosh sahifada O'zbekiston / Qozog'iston / Rossiya top qo'shiqlari, qidiruv (lotin yoki kirill:
   "Bojalar" / "Божалар"), artist sahifasi (qo'shiqlar, albomlar, singllar, kliplar — dublikatsiz).
-- **Musiqa pleeri** — pastdagi panel: qo'shiqni yuklamasdan tinglash (ichida ko'rinmaydigan YouTube Music
-  sahifasi, xuddi Chrome'dagidek). Uzilsa o'zi tiklanadi, internet uzilsa kutadi, keyingi qo'shiq oldindan
-  tayyorlanadi. Klaviaturadagi media tugmalari (▶︎⏸, ⏭, ⏮) va soat yonidagi belgining menyusi orqali
-  boshqariladi. Oxirgi qo'shiq eslab qolinadi.
-- **YouTube** — dastur ichidagi brauzer (Qt WebEngine, ichida Chromium): haqiqiy youtube.com, qidiruv, video,
-  butun ekran. Tepada **"Yuklab olish"** — ochiq videoni MP4 (sifat tanlanadi), MP3 yoki M4A qilib navbatga
-  qo'shadi. Video ovoz bilan o'ynasa musiqa pauza bo'ladi, video to'xtasa — davom etadi.
-- **Reklama bloklash va SponsorBlock** — sahifadagi va videodagi reklama o'tkazib yuboriladi; homiylik,
-  "obuna bo'ling" va kliplardagi musiqasiz qismlar o'tkazib yuboriladi (Sozlamalarda yoqish/o'chirish va tanlash).
+- **Musiqa pleeri** — pastdagi panel: qo'shiqni kompyuterga yuklamasdan onlayn tinglash (oqim faqat xotirada,
+  diskka yozilmaydi), yoqsa shu yerdagi "Yuklab olish" bilan yuklash. Uzilsa o'zi tiklanadi, internet uzilsa
+  kutadi, qo'shiq ochilmasa xabar berib keyingisiga o'tadi, keyingi qo'shiq oldindan tayyorlanadi. "Havoladan
+  yuklash"dagi video va audiolar ham tinglanadi. Klaviaturadagi media tugmalari (▶︎⏸, ⏭, ⏮) va soat yonidagi
+  belgining menyusi orqali boshqariladi. Oxirgi qo'shiq eslab qolinadi.
 - **Havoladan yuklash** — Instagram, TikTok, Pinterest, VK, Odnoklassniki, Facebook, X, Snapchat, SoundCloud,
   YouTube playlist va yt-dlp qo'llaydigan boshqa saytlar (bir nechta havola birdan). Video, audio va rasm.
 - **Yuklashlar** — navbat, progress, ⏸/▶, "Hammasini to'xtatish/davom ettirish/bekor qilish", xatolar va
@@ -45,12 +41,10 @@ bor bo'lsa nima qilish, "Ochilganda davom ettirish", "Ovozni tenglash", "Bildiri
 ishga tushish", kirill→lotin, standart holatlar (ZIP, tartib raqami) va:
 
 - **YouTube hisobi** — "Kirish" bosilsa o'z brauzeringiz (Chrome, Edge, Firefox, Brave, Opera, Yandex, Vivaldi)
-  ochiladi, bir marta kirasiz — yuklovchi ham, ichki brauzer va musiqa pleeri ham shu hisob bilan ishlaydi
-  (Google dastur ichidagi brauzerda kirishga ruxsat bermaydi, shuning uchun shu yo'l). Qo'shimcha: cookies.txt
+  ochiladi, bir marta kirasiz — yuklovchi va musiqa pleeri shu hisobdan foydalanadi. Qo'shimcha: cookies.txt
   fayli yoki brauzer kukilari.
-- **Ichki brauzer va pleer** — reklama bloklash, SponsorBlock va o'tkaziladigan qismlar turlari.
 - **Xatolar jurnali** — muammo bo'lsa `error.log` ni bir tugma bilan topib, yuborish mumkin.
-- **Tozalash** — kesh, brauzer keshi, tashlab ketilgan chala yuklashlar, eski yangilanish fayllari va `%TEMP%`
+- **Tozalash** — kesh, tashlab ketilgan chala yuklashlar, eski yangilanish fayllari va `%TEMP%`
   qoldiqlari: papkasi, hajmi va o'chirish tugmasi (yuklangan fayllar, sozlamalar, tarix, hisob o'chmaydi).
 - yt-dlp ni qo'lda yangilash, dastur yangilanishini tekshirish.
 
@@ -88,7 +82,7 @@ kiring.
    - `dist\YuklaPro\` — o'rnatuvchi ichiga kiradigan papka.
 
 Tekshirish: `YuklaPro.exe --selftest` — yonida `selftest.txt` paydo bo'ladi (yt-dlp, ffmpeg, MP3 kodlash,
-ichki brauzerda video ijrosi), oxirida `NATIJA: OK`.
+onlayn pleer), oxirida `NATIJA: OK`.
 
 Toza kompyuterda: [Git](https://git-scm.com/download/win) va Python o'rnating,
 `git clone https://github.com/amanbayoff/YuklaPro.git`, `cd YuklaPro`, `build.bat`.
@@ -107,7 +101,7 @@ Toza kompyuterda: [Git](https://git-scm.com/download/win) va Python o'rnating,
 python -m venv .venv && .venv\Scripts\activate
 pip install -r requirements.txt pytest
 python main.py
-python -m pytest tests -q          # mantiq, navbat, ⏸/▶, internet, tenglash, brauzer va pleer (lokal sahifada)
+python -m pytest tests -q          # mantiq, navbat, ⏸/▶, internet, tenglash, onlayn pleer
 python tests\smoke_ui.py shots     # interfeys (soxta ma'lumot bilan) + skrinshotlar
 python tests\real\rt_kill.py       # haqiqiy jarayon sinovlari (tests\real\README.md)
 ```
@@ -115,9 +109,9 @@ python tests\real\rt_kill.py       # haqiqiy jarayon sinovlari (tests\real\READM
 Tuzilma:
 - `app/` — mantiq: `ytm.py` (YouTube Music), `downloader.py` (navbat, MP3, teglar, ZIP), `media.py` (video va
   havolalar), `queue_store.py`, `selfupdate.py` (dastur yangilanishi), `updater.py` (yt-dlp), `browser_login.py`
-  (YouTube'ga kirish), `sponsorblock.py`, `cleanup.py`, `errors.py`, `i18n.py` (o'zbek/rus matnlar)...
-- `ui/` — PySide6 interfeys: `main_window.py`, `web.py` (ichki brauzer, musiqa pleeri dvigateli, reklama
-  bloklash), `player.py`, `mediakeys.py`, `settings_page.py`, `downloads_page.py`...
+  (YouTube'ga kirish), `stream.py` (onlayn oqim), `cleanup.py`, `errors.py`, `i18n.py` (o'zbek/rus matnlar)...
+- `ui/` — PySide6 interfeys: `main_window.py`, `player.py` (pastki pleer), `stream_audio.py` (uning
+  dvigateli), `mediakeys.py`, `settings_page.py`, `downloads_page.py`...
 - `tests/` — sinovlar. Ish jurnali: `PROGRESS.md`, versiyalar tarixi: `CHANGELOG.md`, AI yordamchilar uchun:
   `CLAUDE.md` / `AGENTS.md`.
 

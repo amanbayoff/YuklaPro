@@ -115,7 +115,8 @@ class LinksPage(ScrollPage):
         self.items: list = []
 
         self.lay.addWidget(label(t("links_title"), "H1"))
-        self.lay.addWidget(ElideLabel(t("links_sub"), "Muted"))
+        self.sub = ElideLabel(t("links_sub"), "Muted")
+        self.lay.addWidget(self.sub)
         flow = FlowLayout(spacing=8, single_line=True)
         self.flow = flow
         for name in media.PLATFORMS + ["…"]:
@@ -181,11 +182,13 @@ class LinksPage(ScrollPage):
 
     def _clear(self):
         self.input.clear()
+        self.sub.show()
         self.items = []
         self.panel.set_tracks([])
         self.hide_status()
 
     def analyze(self):
+        self.sub.hide()          # holat qatoriga joy: 800x550 oynada ro'yxat siqilib qolmasin
         urls = media.find_urls(self.input.toPlainText())
         if not urls:
             self.show_error(t("links_no_url"))

@@ -42,11 +42,11 @@ hiddenimports += ["xml.etree.ElementTree", "http.cookiejar", "sqlite3", "ctypes.
                   "hmac", "secrets", "uuid", "zlib", "lzma", "bz2", "getpass", "netrc", "shlex",
                   "unicodedata", "fileinput", "optparse", "email.utils", "html.parser"]
 
-# Ichki brauzer (Qt WebEngine) ishlatiladi: QtWebEngineCore/Widgets, ularning DLL bog'liqliklari (Qt6Quick, Qml,
-# WebChannel, Positioning, OpenGL) va QtWebEngineProcess.exe, resurslar (PyInstaller hook'i o'zi qo'shadi).
-# QtMultimedia endi kerak emas (video/musiqa brauzerda) - uning FFmpeg DLL'lari (~100 MB) kirmaydi.
+# Qt'dan faqat QtCore, QtGui, QtWidgets, QtNetwork va QtMultimedia (pleer ovozi: QAudioSink) kerak.
 excludes = [
-    "tkinter", "PySide6.QtWebEngineQuick", "PySide6.QtMultimedia", "PySide6.QtMultimediaWidgets",
+    "tkinter", "PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets", "PySide6.QtWebEngineQuick",
+    "PySide6.QtWebChannel", "PySide6.QtPositioning", "PySide6.QtQml", "PySide6.QtQuick", "PySide6.QtOpenGL",
+    "PySide6.QtMultimediaWidgets",
     "PySide6.QtQuick3D", "PySide6.Qt3DCore",
     "PySide6.Qt3DRender", "PySide6.QtCharts", "PySide6.QtDataVisualization", "PySide6.QtGraphs",
     "PySide6.QtPdf", "PySide6.QtPdfWidgets", "PySide6.QtDesigner", "PySide6.QtBluetooth",
@@ -65,16 +65,17 @@ a = Analysis(
     excludes=excludes,
     noarchive=False,
 )
-# Quyidagilar DLL/plagin bog'liqligi orqali kirib qoladi, lekin ishlatilmaydi (virtual klaviatura, qpdf rasm
-# plagini, Qt multimedia plaginlari). Qt tarjimalari kerak emas (QTranslator yo'q), faqat WebEngine
-# lokallari (qtwebengine_locales) qoladi - ularsiz brauzer ishlamaydi.
+# Quyidagilar DLL/plagin bog'liqligi orqali kirib qoladi, lekin ishlatilmaydi: virtual klaviatura, qpdf rasm plagini,
+# Qt tarjimalari (QTranslator yo'q), Qt multimedia plagini va uning FFmpeg DLL'lari (~100 MB): dekodni o'z
+# ffmpeg.exe'miz qiladi, QAudioSink ularsiz ishlaydi.
 import re
 _DROP = re.compile(
     r"^PySide6[\\/]("
-    r"translations[\\/](?!qtwebengine_locales).*"
+    r"translations[\\/].*"
     r"|opengl32sw\.dll"
-    r"|Qt6(Pdf|PdfQuick|VirtualKeyboard|VirtualKeyboardQml|Multimedia|MultimediaWidgets|MultimediaQuick)\.dll"
+    r"|Qt6(Pdf|VirtualKeyboard|VirtualKeyboardQml|Quick|Qml\w*|OpenGL|MultimediaWidgets|MultimediaQuick)\.dll"
     r"|plugins[\\/]multimedia[\\/].*"
+    r"|(av|sw)[a-z]+-\d+\.dll"
     r"|plugins[\\/]platforminputcontexts[\\/].*"
     r"|plugins[\\/]generic[\\/].*"
     r"|plugins[\\/]imageformats[\\/]q(pdf|tiff|tga|wbmp|icns)\.dll"

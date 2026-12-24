@@ -152,15 +152,6 @@ def draw(p: QPainter, name: str, color: QColor):
         _stroke(p, color, 2.0)
         p.drawArc(QRectF(10, 7, 8, 10), -60 * 16, 120 * 16)
         p.drawArc(QRectF(10, 3.5, 11.5, 17), -60 * 16, 120 * 16)
-    elif name == "youtube":
-        _stroke(p, color, 2.0)
-        p.drawRoundedRect(QRectF(2.5, 5.5, 19, 13), 4, 4)
-        _fill(p, color)
-        path = QPainterPath(QPointF(10, 9))
-        path.lineTo(15, 12)
-        path.lineTo(10, 15)
-        path.closeSubpath()
-        p.drawPath(path)
     elif name == "link":
         _stroke(p, color, 2.2)
         p.save()
@@ -264,37 +255,6 @@ def draw(p: QPainter, name: str, color: QColor):
         path.lineTo(10, 15.5)
         path.closeSubpath()
         p.drawPath(path)
-    elif name == "globe":       # "Brauzer" bo'limi
-        _stroke(p, color, 2.0)
-        p.drawEllipse(QPointF(12, 12), 9, 9)
-        p.drawEllipse(QRectF(8, 3, 8, 18))
-        p.drawLine(QPointF(3, 12), QPointF(21, 12))
-        p.drawArc(QRectF(4.5, 2, 15, 8), 200 * 16, 140 * 16)
-        p.drawArc(QRectF(4.5, 14, 15, 8), 20 * 16, 140 * 16)
-    elif name in ("star", "star_on"):     # xatcho'p: bo'sh / to'la yulduz
-        path = QPainterPath()
-        for i in range(10):
-            r = 9 if i % 2 == 0 else 4
-            a = -math.pi / 2 + i * math.pi / 5
-            pt = QPointF(12 + r * math.cos(a), 12.6 + r * math.sin(a))
-            path.moveTo(pt) if i == 0 else path.lineTo(pt)
-        path.closeSubpath()
-        if name == "star_on":
-            p.setPen(QPen(QColor("#f5b301"), 1.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
-                          Qt.PenJoinStyle.RoundJoin))
-            p.setBrush(QColor("#f5b301"))
-        else:
-            _stroke(p, color, 1.8)
-        p.drawPath(path)
-    elif name == "pip":         # tasvir ichida tasvir: katta ramka, o'ng pastda to'la kichik oyna
-        _stroke(p, color, 2.0)
-        p.drawRoundedRect(QRectF(3, 5, 18, 14), 2, 2)
-        _fill(p, color)
-        p.drawRoundedRect(QRectF(11.5, 11, 7.5, 6), 1, 1)
-    elif name == "plus":
-        _stroke(p, color, 2.2)
-        p.drawLine(QPointF(12, 5), QPointF(12, 19))
-        p.drawLine(QPointF(5, 12), QPointF(19, 12))
     elif name == "logo":
         _fill(p, QColor("#ff0033"))
         p.drawEllipse(QPointF(12, 12), 11, 11)

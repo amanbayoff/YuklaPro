@@ -469,7 +469,8 @@ class TrackPanel(QWidget):
         m.addAction(icons.icon("check", C["text"], 18), t("m_select"), lambda: self._toggle_track(tr))
         if tr.artist_ids and tr.artist_ids[0]:
             m.addAction(t("m_artist"), lambda: self.artist_requested.emit(tr.artist_ids[0], tr.main_artist))
-        m.addAction(t("m_open_yt"), lambda: _open_url(f"https://music.youtube.com/watch?v={tr.video_id}"))
+        m.addAction(t("m_open_yt" if getattr(tr, "extractor", "youtube") == "youtube" else "m_open_site"),
+                    lambda: _open_url(getattr(tr, "url", "") or f"https://music.youtube.com/watch?v={tr.video_id}"))
         m.addAction(t("m_copy"), lambda: QGuiApplication.clipboard().setText(f"{tr.artist_text} - {tr.title}"))
         m.exec(pos)
 

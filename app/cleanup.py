@@ -9,9 +9,9 @@ import sys
 import tempfile
 from dataclasses import dataclass, field
 
-from .paths import APP_NAME, APP_VERSION, cache_dir, partial_dir, web_cache_dir
+from .paths import APP_NAME, APP_VERSION, cache_dir, partial_dir, web_cache_dir, web_dir
 
-KEYS = ("cache", "web", "partial", "update", "temp")
+KEYS = ("cache", "partial", "update", "temp")
 # kesh ichida qoldiriladiganlar: mavzu strelkalari (ishlab turgan QSS ularga ishora qiladi), kukilar nusxalari
 _CACHE_KEEP = ("cookies",)
 _CACHE_KEEP_PREFIX = ("qss_",)
@@ -86,9 +86,6 @@ def scan(keep_uids: set[str] | None = None, busy: bool = False) -> list[Spot]:
         ents.append(os.path.join(c, n))
     spots.append(Spot("cache", c, ents))
 
-    w = web_cache_dir()                  # ichki brauzer keshi (kukilar - boshqa papkada, o'chmaydi)
-    spots.append(Spot("web", w, [os.path.join(w, n) for n in _list(w)]))
-
     pdir = partial_dir()
     spots.append(Spot("partial", pdir, [os.path.join(pdir, n) for n in _list(pdir) if n not in keep_uids]))
 
@@ -134,3 +131,12 @@ def clean(spot: Spot) -> int:
         left = _remove(p)
         freed += before - (_size(left) if os.path.exists(left) else 0)
     return freed
+
+
+def drop_old_browser() -> None:
+    """1.8.x dagi ichki brauzer (Chromium) profili va keshi - endi kerak emas (yuzlab MB). Band fayllar keyingi
+    ochilishda o'chadi. Papka havola (symlink/junction) orqali boshqa joyga chiqsa, tegilmaydi."""
+    for p in (web_dir(), web_cache_dir()):
+        parent, name = os.path.split(p)
+        if os.path.basename(parent) == APP_NAME and os.path.realpath(p) == os.path.join(os.path.realpath(parent), name):
+            shutil.rmtree(p, ignore_errors=True)

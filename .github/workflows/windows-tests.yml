@@ -23,8 +23,8 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: python -m pytest tests/test_selfupdate.py -q -rs
 
-  # Yig'ish va selftest (reliz chiqarmasdan): ichki brauzer (Qt WebEngine) .exe ichida ishlashini main'ga
-  # chiqarishdan oldin tekshirish uchun. Brauzer va musiqa pleeri "dvigateli" testi (tests/test_web.py) ham.
+  # Yig'ish va selftest (reliz chiqarmasdan): .exe ichida hammasi, shu jumladan onlayn pleer ishlashini main'ga
+  # chiqarishdan oldin tekshirish uchun. Pleer "dvigateli" testi (tests/test_stream.py) ham.
   build-selftest:
     runs-on: windows-latest
     timeout-minutes: 60
@@ -55,7 +55,7 @@ jobs:
           $res = Get-Content dist\YuklaPro\selftest.txt -Encoding utf8 | Select-Object -Last 1
           if ($p.ExitCode -ne 0 -or $res -ne "NATIJA: OK") { throw "Selftest o'tmadi: $res" }
           "{0:N0} MB" -f ((Get-ChildItem dist\YuklaPro -Recurse | Measure-Object Length -Sum).Sum / 1MB)
-      - name: Ichki brauzer testi
+      - name: Onlayn pleer testi
         run: |
           .venv\Scripts\python.exe -m pip install pytest
-          .venv\Scripts\python.exe -m pytest tests/test_web.py -q -rs
+          .venv\Scripts\python.exe -m pytest tests/test_stream.py -q -rs

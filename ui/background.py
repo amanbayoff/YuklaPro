@@ -1,10 +1,9 @@
 """Fonda ishlash: oyna yopilganda dastur trayda qoladi (musiqa va yuklashlar davom etadi) va xotirani tejaydi.
 
 Fonga o'tishda:
-- YouTube bo'limi to'xtatiladi va Chromium sahifasi "Discarded" holatiga o'tadi (eng ko'p xotira shu yerda);
 - rasm keshi (xotiradagi muqovalar) bo'shatiladi, Python gc;
 - Windows: jarayon ustuvorligi BELOW_NORMAL, ishchi to'plam (working set) qisqartiriladi;
-- pleer IDLE_MS davomida o'ynamasa, uning yashirin sahifasi ham yopiladi (▶ bosilsa o'sha joydan ochiladi).
+- pleer IDLE_MS davomida o'ynamasa, xotiradagi oqim ham bo'shatiladi (▶ bosilsa o'sha joydan ochiladi).
 Oyna qaytib ochilsa hammasi tiklanadi.
 Yengil rejim (enter(light=True) - mini-pleer ochilganda): xuddi shunday, faqat pleer hech qachon bo'shatilmaydi
 (mini-pleer uni boshqarib turadi).
@@ -17,8 +16,8 @@ import sys
 
 from PySide6.QtCore import QObject, QTimer
 
-IDLE_MS = 60_000      # fonda pleer shuncha vaqt o'ynamasa - uning sahifasi ham yopiladi
-TRIM_MS = 15_000      # fonga o'tgandan keyin xotirani qayta qisqartirish (Chromium bo'shatib ulgursin)
+IDLE_MS = 60_000      # fonda pleer shuncha vaqt o'ynamasa - xotiradagi oqim bo'shatiladi
+TRIM_MS = 15_000      # fonga o'tgandan keyin xotirani qayta qisqartirish
 
 
 def set_low_priority(on: bool) -> bool:
@@ -90,13 +89,7 @@ class BackgroundMode(QObject):
             return
         self.active = True
         self.light = light
-        w = self.win
-        w.player.save_state()
-        for page in w.web_pages():
-            try:
-                page.sleep()
-            except Exception:  # noqa: BLE001 - fon rejimi hech qachon dasturni yiqitmasin
-                pass
+        self.win.player.save_state()
         free_ui_caches()
         set_low_priority(True)
         self._trim()
@@ -111,11 +104,6 @@ class BackgroundMode(QObject):
         self.idle.stop()
         self.trim_timer.stop()
         set_low_priority(False)
-        for page in self.win.web_pages():
-            try:
-                page.wake()
-            except Exception:  # noqa: BLE001
-                pass
         self.player_released = False
 
     def _trim(self):
@@ -132,7 +120,7 @@ class BackgroundMode(QObject):
             self.idle.start()
 
     def _idle(self):
-        """Fonda musiqa o'ynamayapti: pleer sahifasi yopiladi (▶ - o'sha joydan qayta ochiladi)."""
+        """Fonda musiqa o'ynamayapti: xotiradagi oqim bo'shatiladi (▶ - o'sha joydan qayta ochiladi)."""
         if self.active and not self.light and not self.win.player.is_playing:
             self.win.player.release()
             self.player_released = True

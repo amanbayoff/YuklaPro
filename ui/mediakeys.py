@@ -2,7 +2,7 @@
 
 Windows: RegisterHotKey (WM_HOTKEY oynaga keladi, QAbstractNativeEventFilter orqali ushlanadi). Boshqa dastur
 (masalan Spotify) tugmani band qilgan bo'lsa ro'yxatdan o'tmaydi - u holda faqat oyna faol bo'lganda (QShortcut)
-ishlaydi. Chromium'ning o'zi media tugmalarni ushlamasligi uchun main.py da HardwareMediaKeyHandling o'chiriladi.
+ishlaydi.
 """
 from __future__ import annotations
 

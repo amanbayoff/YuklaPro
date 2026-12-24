@@ -1,5 +1,7 @@
 # aniq versiya: Qt DLL'lari (~100 MB) har relizda o'zgarmasin -> yangilanish patch'i kichik
-PySide6==6.12.1
+PySide6_Essentials==6.12.1
+# QtMultimedia (pleer ovozi) shu to'plamda; to'liq "PySide6" ~200 MB Chromium'ni ham olib keladi
+PySide6_Addons==6.12.1
 ytmusicapi>=1.10
 yt-dlp[default]>=2025.11.12
 mutagen>=1.47

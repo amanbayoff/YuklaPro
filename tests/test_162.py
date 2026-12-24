@@ -1,5 +1,5 @@
 """1.6.2: versiyali error.log, yangilanish qo'llanmasa "Qayta urinish", "Nima yangi" (CHANGELOG uz/ru),
-hisobotga rasm va aloqa, yon panel surish, aylanuvchi belgi, butun ekranda brauzer paneli, YouTube Music."""
+hisobotga rasm va aloqa, yon panel surish, aylanuvchi belgi."""
 import os
 import subprocess
 import sys
@@ -9,7 +9,6 @@ import pytest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-os.environ.setdefault("QTWEBENGINE_DISABLE_SANDBOX", "1")
 
 from app import changelog, report, selfupdate  # noqa: E402
 from app.paths import APP_VERSION  # noqa: E402
@@ -129,7 +128,7 @@ def test_report_with_contact_and_images_goes_to_outbox(appdata, monkeypatch):
 
 # ---------------------------------------------------------------- vidjetlar (alohida jarayon)
 def test_widgets_in_subprocess(tmp_path):
-    env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QTWEBENGINE_DISABLE_SANDBOX="1", APPDATA=str(tmp_path),
+    env = dict(os.environ, QT_QPA_PLATFORM="offscreen", APPDATA=str(tmp_path),
                LOCALAPPDATA=str(tmp_path))
     r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "--noconftest",
                         os.path.join(ROOT, "tests", "widgets_162.py")], cwd=ROOT, env=env,

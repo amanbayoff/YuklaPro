@@ -2,8 +2,8 @@
 
 ## Loyiha nima qiladi
 Windows ilovasi (PySide6): YouTube Music'dan artist qo'shiqlarini MP3 (320 kbps, ID3v2.3, muqova) qilib yuklaydi,
-YouTube video/audio va havolalardan (TikTok, Instagram, Pinterest...) yuklaydi. "YouTube" bo'limi va musiqa
-pleeri - ichki brauzer (Qt WebEngine, `ui\web.py`). yt-dlp, ytmusicapi, ffmpeg, mutagen.
+YouTube video/audio va havolalardan (TikTok, Instagram, Pinterest...) yuklaydi. Musiqa pleeri qo'shiqni yuklamasdan
+onlayn eshittiradi (oqim faqat xotirada; `app\stream.py`, `ui\stream_audio.py`). yt-dlp, ytmusicapi, ffmpeg, mutagen.
 Navbat diskda saqlanadi (yopilsa/o'chsa davom etadi), ⏸/▶, "Internet kutilmoqda", ovozni tenglash (-14 LUFS),
 Windows bildirishnomasi, autostart. Versiya: `app\paths.py` APP_VERSION (hozir 1.8.0).
 
@@ -44,15 +44,16 @@ Dasturdagi "Muammo haqida xabar" tugmasi xabarlarni private repo **`amanbayoff/Y
 - `app\changelog.py` + `ui\whats_new.py` — "Nima yangi" oynasi (CHANGELOG.md / CHANGELOG.ru.md; relizda ruschasi ham
   yoziladi, selftest ikkalasida joriy versiya borligini tekshiradi); `ui\about_dialog.py` — "Dastur haqida".
 - `ui\sidebar.py` — yon panel (☰, surish); `ui\spinner.py` — yuklanish belgisi.
-- `ui\background.py` — fonda ishlash (oyna yopilsa tray; YouTube sahifasi Discarded, kesh/working set qisqartiriladi,
-  uzoq pauzada pleer sahifasi bo'shatiladi); `ui\single_instance.py` — bitta nusxa (QLocalServer).
+- `ui\background.py` — fonda ishlash (oyna yopilsa tray; kesh/working set qisqartiriladi, uzoq pauzada pleer
+  oqimi xotiradan bo'shatiladi); `ui\single_instance.py` — bitta nusxa (QLocalServer).
 - `app\selfupdate.py` — dastur ichidagi delta yangilanish (manifest.json, patch, fayllarni almashtirish);
   `ui\app_update.py` holati, `tools\make_update.py` relizda update.json va patch'larni yasaydi.
-- `app\sponsorblock.py` (SponsorBlock API), `app\ytm.py` (YouTube Music), `config.py` (sozlamalar), `history.py`, `updater.py` (yt-dlp yangilash),
+- `app\stream.py` — onlayn oqim (Qt'siz): `Source` (yt-dlp havola + tarmoq -> siqilgan oqim xotirada, uzilsa davom,
+  havola eskirsa yangilaydi), `Decoder` (ffmpeg -> PCM). `ui\stream_audio.py` `StreamAudio` — QAudioSink'ga chiqaradi,
+  client'lar zaxirasi (android -> standart), preload, qurilma almashishi. QAudioSink signallari ulanmaydi (PySide6 xatosi).
+- `app\ytm.py` (YouTube Music), `config.py` (sozlamalar), `history.py`, `updater.py` (yt-dlp yangilash),
   `autostart.py` (HKCU Run), `i18n.py` (barcha matnlar uz/ru), `models.py`, `textutil.py`, `paths.py`.
-- `ui\` — oynalar: `main_window.py`, `downloads_page.py`, `settings_page.py`, `web.py` (ichki brauzer: `BrowserPage`,
-  musiqa pleeri dvigateli `WebAudio` + nazoratchi, reklama bloklash/SponsorBlock skripti, kirish kukilari),
-  `player.py`, `mediakeys.py` (media tugmalar), `notifier.py` (bildirishnoma, tray menyu)...
+- `ui\` — oynalar: `main_window.py`, `downloads_page.py`, `settings_page.py`, `player.py` (pastki pleer), `mediakeys.py` (media tugmalar), `notifier.py` (bildirishnoma, tray menyu)...
 - `tests\` — pytest + `smoke_ui.py`; `tests\real\` — haqiqiy jarayon sinovlari.
 - `tools\fetch_ffmpeg.ps1` — shared ffmpeg yuklash. `YuklaPro.spec` — PyInstaller. `installer.iss` — Inno Setup.
 - `PROGRESS.md` — ish jurnali va holat. `CHANGELOG.md` — versiyalar tarixi (GitHub Release tavsifi shundan,
@@ -104,9 +105,10 @@ Testlar haqiqiy %APPDATA% va haqiqiy Run kalitiga tegmaydi (APPDATA almashtirila
 - YouTube tez-tez o'zgaradi: yt-dlp ilova ichidan yangilanadi (`%APPDATA%\YuklaPro\ytdlp\`).
 - Haqiqiy uyqu rejimi, Wi-Fi uzilishi, YouTube 429 faqat simulyatsiya bilan sinalgan; bildirishnoma ekranda qo'lda tekshirilmagan.
 - Tinch yozuvlarda tenglash sekin (+~13 s, dinamik loudnorm); odatiy qo'shiqda +0.7-0.9 s.
-- Portable .exe har ochilishda butun dasturni %TEMP% ga ochadi (1.5.0 dan ichki brauzer bilan kattaroq); installer tezroq.
-- Ichki brauzer: haqiqiy youtube.com va musiqa pleeri (yashirin sahifa) faqat Windows'da qo'lda tekshiriladi; testlar
-  lokal soxta sahifada (`tests\test_web.py`, smoke). Linux/root'da `QTWEBENGINE_DISABLE_SANDBOX=1` kerak (testlar o'zi qo'yadi).
+- Portable .exe har ochilishda butun dasturni %TEMP% ga ochadi; installer tezroq.
+- Musiqa pleeri: haqiqiy YouTube va ovoz kartasi bulut sessiyasida yo'q; testlar lokal server va soxta kartada
+  (`tests\test_stream.py`, smoke), haqiqiysi - GitHub Actions'dagi Windows'da.
+- Pleerda m3u8 (HLS) manbada surish ~5 soniyagacha noaniq (ffmpeg xususiyati); YouTube'ga tegmaydi.
 - GitHub yuklashlari ba'zan osilib qoladi: build.bat'da vaqt cheklovi va qayta urinish bor.
 - Kukilar: Brave/Chrome/Edge/Opera kukilarini yt-dlp Windows'da o'qiy olmaydi (App-Bound Encryption, "Failed to decrypt
   with DPAPI"). Ishonchli yo'l - `app\cookies.py`: cookies.txt fayli (yoki Firefox). Sozlamalarda "Tekshirish" bor.

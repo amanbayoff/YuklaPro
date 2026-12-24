@@ -1,7 +1,4 @@
 """app.media tarmoq funksiyalarining soxtasi (smoke test uchun)."""
-import os
-import subprocess
-import tempfile
 import time
 
 import conftest  # noqa: F401  (bin\ ni PATH ga qo'shadi)
@@ -9,15 +6,6 @@ from app import media
 from app.media import media_from_info
 
 NOW = int(time.time())
-# ichki brauzer uchun soxta "YouTube" sahifasi (internetsiz): ovozli video (VP9/Opus, YouTube formati)
-SITE = tempfile.mkdtemp()
-subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=320x180:rate=15:duration=30",
-                "-f", "lavfi", "-i", "sine=duration=30", "-c:v", "libvpx-vp9", "-deadline", "realtime", "-c:a", "libopus",
-                "-shortest", os.path.join(SITE, "v.webm")], check=True)
-with open(os.path.join(SITE, "yt_home.html"), "w", encoding="utf-8") as _f:
-    _f.write('<html><body style="background:#0f0f0f;color:#fff;font:20px sans-serif"><h1>YouTube (soxta)</h1>'
-             '<div id="movie_player"><video id="v" src="v.webm" autoplay loop width="480"></video></div></body></html>')
-HOME_FILE = os.path.join(SITE, "yt_home.html")
 
 
 def analyze(url):
@@ -29,7 +17,7 @@ def analyze(url):
                              "extractor_key": "Pinterest", "webpage_url": url})
         m.kind = "image"
         return {"title": m.title, "items": [m], "playlist": False}
-    if "watch?v=" in url and "list=" not in url:     # bitta video (ichki brauzerdan "Yuklab olish")
+    if "watch?v=" in url and "list=" not in url:     # bitta video
         vid = url.split("v=")[1].split("&")[0]
         m = media_from_info({"id": vid, "title": f"Video {vid}", "channel": "Kanal", "duration": 120,
                              "ie_key": "Youtube", "url": url})

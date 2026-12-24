@@ -27,7 +27,7 @@ def env(tmp_path, monkeypatch):
     _file(str(loc / "cache" / "qss_down_dark.png"), 10)
     _file(str(loc / "cache" / "cookies" / "1.txt"), 10)
     _file(str(loc / "web-cache" / "Cache" / "data_1"), 800)
-    _file(str(loc / "web" / "Cookies"), 60)                 # kukilar (kirish) - o'chmaydi
+    _file(str(loc / "web" / "Cookies"), 60)                 # "Tozalash" bu ikkisiga tegmaydi
     _file(str(loc / "partial" / "keepme" / "a.part"), 500)
     _file(str(loc / "partial" / "orphan" / "a.part"), 700)
     _file(str(loc / "update" / "1.0.0" / "f.bin"), 400)
@@ -47,7 +47,6 @@ def test_scan_sizes_and_exclusions(env):
     spots = {s.key: s for s in cleanup.scan({"keepme"})}
     assert list(spots) == list(cleanup.KEYS)
     assert spots["cache"].size == 5000            # qss_ va cookies hisobga kirmaydi
-    assert spots["web"].size == 800
     assert spots["partial"].size == 700           # navbatdagi element saqlanadi
     assert spots["update"].size == 500            # kelgusi versiya saqlanadi
     assert spots["temp"].size == 1200             # yp_ff_ + bizning _MEI
@@ -63,7 +62,7 @@ def test_clean_removes_only_junk(env):
     loc, tmp, newer = env
     spots = {s.key: s for s in cleanup.scan({"keepme"})}
     freed = sum(cleanup.clean(s) for s in spots.values())
-    assert freed == 5000 + 800 + 700 + 500 + 1200
+    assert freed == 5000 + 700 + 500 + 1200
     assert os.path.isfile(loc / "cache" / "qss_down_dark.png")
     assert os.path.isfile(loc / "cache" / "cookies" / "1.txt")
     assert os.path.isfile(loc / "partial" / "keepme" / "a.part") and os.path.isfile(loc / "web" / "Cookies")

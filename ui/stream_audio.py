@@ -159,7 +159,7 @@ class StreamAudio(QObject):
     def _from(self, sec: float):
         """Shu manbadan sec soniyasidan boshlab (xotiradagi oqimdan) ijro."""
         self._close_sink()
-        if self.dec is None or self.dec.start != sec or self.dec.total != self.dec.buffered:
+        if self.dec is None or not self.dec.untouched(sec):
             if self.dec is not None:
                 self.dec.close()
             self.dec = Decoder(self.src, sec)
@@ -235,6 +235,7 @@ class StreamAudio(QObject):
             if self._sink is None and not self._open_sink():
                 return
             self._need = 0
+            self._prog_t = now             # yig'ilguncha karta jim turgan: bu "qotib qolgan" emas
             self._state_t = 0.0
         sink = self._sink
         free = max(0, sink.bytesFree()) & ~3

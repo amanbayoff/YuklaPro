@@ -65,13 +65,13 @@ def log_session_start() -> None:
 
 
 def web_dir() -> str:
-    """Ichki brauzer: kukilar va sayt ma'lumotlari (YouTube'ga kirish saqlanadi)."""
+    """1.8.x dagi ichki brauzer profili (cleanup.drop_old_browser o'chiradi)."""
     base = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), ".cache")
     return os.path.join(base, APP_NAME, "web")
 
 
 def web_cache_dir() -> str:
-    """Ichki brauzer HTTP keshi (Tozalash bo'limida o'chiriladi)."""
+    """1.8.x dagi ichki brauzer keshi (cleanup.drop_old_browser o'chiradi)."""
     base = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), ".cache")
     return os.path.join(base, APP_NAME, "web-cache")
 
