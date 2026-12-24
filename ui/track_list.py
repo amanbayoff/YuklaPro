@@ -35,17 +35,14 @@ class TrackModel(QAbstractListModel):
         self.album_filter: str = ""
         self._index: dict[str, list[int]] = {}
         self._thumb_rows: dict[str, list[int]] = {}
-        # ro'yxat oxiridagi "Ko'proq ko'rsatish" qatori: "" (yo'q) | "more" | "loading" | "error"
-        self.footer = ""
-        self.footer_msg = ""
         ImageLoader.instance().loaded.connect(self._img_loaded)
 
     # ---------------------------------------------------------------- Qt
     def rowCount(self, parent=QModelIndex()):
-        return 0 if parent.isValid() else len(self.rows) + (1 if self.footer else 0)
+        return 0 if parent.isValid() else len(self.rows)
 
     def data(self, index, role=Qt.ItemDataRole.DisplayRole):
-        if not index.isValid() or index.row() >= len(self.rows):
+        if not index.isValid():
             return None
         tr = self.rows[index.row()]
         if role == TrackRole:
@@ -59,40 +56,6 @@ class TrackModel(QAbstractListModel):
         self.all = list(tracks)
         self._refilter()
 
-    def set_footer(self, state: str, msg: str = ""):
-        """Ro'yxat oxiridagi tugma qatori (trend "Ko'proq ko'rsatish")."""
-        had = bool(self.footer)
-        self.footer, self.footer_msg = state, msg
-        n = len(self.rows)
-        if had and not state:
-            self.beginRemoveRows(QModelIndex(), n, n)
-            self.endRemoveRows()
-        elif state and not had:
-            self.beginInsertRows(QModelIndex(), n, n)
-            self.endInsertRows()
-        elif state:
-            idx = self.index(n)
-            self.dataChanged.emit(idx, idx)
-
-    def append_tracks(self, tracks: list[Track]):
-        """Oxiriga qo'shish (ro'yxat qayta qurilmaydi - aylantirish joyi saqlanadi)."""
-        seen = {tr.video_id for tr in self.all}
-        new = [tr for tr in tracks if tr.video_id not in seen]
-        self.all.extend(new)
-        rows = [tr for tr in new if not (self.hide_versions and tr.version)
-                and not (self.album_filter and tr.album_id != self.album_filter)]
-        if not rows:
-            return 0
-        n = len(self.rows)
-        self.beginInsertRows(QModelIndex(), n, n + len(rows) - 1)
-        self.rows = self.rows + rows
-        for i, tr in enumerate(rows, n):
-            self._index.setdefault(tr.video_id, []).append(i)
-            self._thumb_rows.setdefault(tr.thumb, []).append(i)
-        self.endInsertRows()
-        self.selection_changed.emit(self.checked_count())
-        return len(rows)
-
     def set_hide_versions(self, on: bool):
         self.hide_versions = on
         self._refilter()
@@ -103,8 +66,6 @@ class TrackModel(QAbstractListModel):
 
     def _refilter(self):
         self.beginResetModel()
-        if not self.all:
-            self.footer = ""
         rows = self.all
         if self.hide_versions:
             for tr in rows:
@@ -113,7 +74,7 @@ class TrackModel(QAbstractListModel):
             rows = [tr for tr in rows if not tr.version]
         if self.album_filter:
             rows = [tr for tr in rows if tr.album_id == self.album_filter]
-        self.rows = list(rows)      # all bilan bir obyekt bo'lmasin (append_tracks)
+        self.rows = rows
         self._index.clear()
         self._thumb_rows.clear()
         for i, tr in enumerate(rows):
@@ -158,7 +119,6 @@ class TrackModel(QAbstractListModel):
 
 
 class TrackDelegate(QStyledItemDelegate):
-    more = Signal()             # "Ko'proq ko'rsatish" bosildi
     toggled = Signal(int)
     play = Signal(object)
     download = Signal(object)
@@ -167,7 +127,7 @@ class TrackDelegate(QStyledItemDelegate):
     def __init__(self, view: "TrackListView", ctx):
         super().__init__(view)
         self.view = view
-        self.ctx = ctx  # state(video_id), is_downloaded(track), playing_id()
+        self.ctx = ctx  # state(video_id), file_state(track), playing_id()
         self._font_f = 0.0
         self._fonts()
 
@@ -187,37 +147,6 @@ class TrackDelegate(QStyledItemDelegate):
 
     def sizeHint(self, option, index):
         return QSize(option.rect.width(), row_h())
-
-    def footer_rect(self, rect: QRect) -> QRect:
-        h = px(38)
-        w = min(rect.width() - px(16), max(px(220), QFontMetrics(self.f_title).horizontalAdvance(
-            self.footer_text()) + px(48)))
-        return QRect(rect.center().x() - w // 2, rect.center().y() - h // 2, w, h)
-
-    def footer_text(self) -> str:
-        m = self.view.model()
-        if m.footer == "loading":
-            return t("more_loading")
-        if m.footer == "error":
-            return t("more_err", e=m.footer_msg)
-        return t("more_btn")
-
-    def paint_footer(self, p: QPainter, option):
-        self._fonts()
-        m = self.view.model()
-        r = self.footer_rect(option.rect)
-        p.save()
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        hover = bool(option.state & QStyle.StateFlag.State_MouseOver) and m.footer != "loading"
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(qc("chip_hover" if hover else "chip"))
-        p.drawRoundedRect(QRectF(r), r.height() / 2, r.height() / 2)
-        p.setFont(self.f_title)
-        p.setPen(QColor(C["err"] if m.footer == "error" else C["text2"] if m.footer == "loading" else C["text"]))
-        p.drawText(r, Qt.AlignmentFlag.AlignCenter,
-                   QFontMetrics(self.f_title).elidedText(self.footer_text(), Qt.TextElideMode.ElideRight,
-                                                         r.width() - px(16)))
-        p.restore()
 
     @staticmethod
     def regions(rect: QRect) -> dict:
@@ -240,10 +169,6 @@ class TrackDelegate(QStyledItemDelegate):
 
     def paint(self, p: QPainter, option, index):
         tr: Track = index.data(TrackRole)
-        if tr is None:
-            if index.row() == len(self.view.model().rows):
-                self.paint_footer(p, option)
-            return
         self._fonts()
         rect = option.rect
         rg = self.regions(rect)
@@ -327,7 +252,12 @@ class TrackDelegate(QStyledItemDelegate):
         st = self.ctx.state(tr.video_id)
         sr = rg["status"]
         text, col, prog = "", C["text2"], None
-        if st:
+        have = self.ctx.file_state(tr)
+        if have == "missing" and (not st or st[0] in (ST_DONE, ST_SKIP)):
+            text = t("file_missing")
+            if fm_s.horizontalAdvance(text) > sr.width():
+                text = t("file_missing_short")
+        elif st:
             status, progress, msg = st
             if status == ST_RUN:
                 text, col, prog = f"{t('st_run')} {int(progress * 100)}%", C["text"], progress
@@ -341,7 +271,7 @@ class TrackDelegate(QStyledItemDelegate):
                 text = msg or t("st_skip")
             elif status == ST_CANCEL:
                 text = t("st_cancel")
-        if not text and self.ctx.is_downloaded(tr):
+        if not text and have == "ok":
             text, col = t("downloaded_mark"), C["ok"]
         if not text and tr.duration:
             text = tr.duration
@@ -381,12 +311,6 @@ class TrackDelegate(QStyledItemDelegate):
         if event.button() not in (Qt.MouseButton.LeftButton, Qt.MouseButton.RightButton):
             return False
         tr: Track = index.data(TrackRole)
-        if tr is None:                      # "Ko'proq ko'rsatish" qatori
-            if (et == QEvent.Type.MouseButtonRelease and event.button() == Qt.MouseButton.LeftButton
-                    and model.footer in ("more", "error")
-                    and self.footer_rect(option.rect).contains(event.position().toPoint())):
-                self.more.emit()
-            return True
         rg = self.regions(option.rect)
         pos = event.position().toPoint()
         if et == QEvent.Type.MouseButtonPress:
@@ -417,7 +341,10 @@ class TrackDelegate(QStyledItemDelegate):
         pos = event.pos()
         tip = ""
         st = self.ctx.state(tr.video_id)
-        if rg["status"].contains(pos) and st and st[2]:
+        if rg["status"].contains(pos) and self.ctx.file_state(tr) == "missing" and (
+                not st or st[0] in (ST_DONE, ST_SKIP)):
+            tip = t("file_missing")
+        elif rg["status"].contains(pos) and st and st[2]:
             tip = st[2]
         elif rg["play"].contains(pos):
             tip = t("m_play")
@@ -471,7 +398,6 @@ class TrackPanel(QWidget):
     """Ro'yxat + yuqori panel (hammasini belgilash, belgini olib tashlash, remix/live filtri)."""
 
     play_requested = Signal(object, list)
-    more_requested = Signal()       # trend: "Ko'proq ko'rsatish"
     download_requested = Signal(list, object)    # tracks, force(None=sozlamadan)
     artist_requested = Signal(str, str)
     selection_changed = Signal(int)
@@ -513,9 +439,7 @@ class TrackPanel(QWidget):
         self.cb_hide.toggled.connect(self.model.set_hide_versions)
         self.model.selection_changed.connect(self.selection_changed)
         self.model.modelReset.connect(self._update_info)
-        self.model.rowsInserted.connect(self._update_info)
         self.delegate.toggled.connect(self.model.toggle)
-        self.delegate.more.connect(self.more_requested)
         self.delegate.play.connect(lambda tr: self.play_requested.emit(tr, list(self.model.rows)))
         self.delegate.download.connect(lambda tr: self.download_requested.emit([tr], None))
         self.delegate.menu.connect(self._menu)
@@ -636,7 +560,6 @@ class ActionBar(QFrame):
         self.panel = panel
         panel.selection_changed.connect(self.set_count)
         panel.model.modelReset.connect(lambda: self.set_count(panel.model.checked_count()))
-        panel.model.rowsInserted.connect(lambda *_: self.set_count(panel.model.checked_count()))
         panel.download_requested.connect(self._single)
 
     def set_count(self, n: int):

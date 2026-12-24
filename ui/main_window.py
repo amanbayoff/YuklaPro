@@ -21,6 +21,7 @@ from .links_page import LinksPage
 from .pages import ArtistPage, HomePage, SearchPage
 from .player import MiniPlayer
 from .settings_page import SettingsPage
+from .async_util import run_async
 from .browser import BrowserSection
 from .web import BrowserPage
 from .theme import C
@@ -46,6 +47,7 @@ class MainWindow(QMainWindow):
         self.ytdlp_source = app_ctx.ytdlp_source
         self._back: list[tuple] = []
         self._playing = ""
+        self._checking = self._check_again = False
         self.setObjectName("MainWin")
         # Windows tizim ramkasi o'rniga o'z sarlavhamiz (tugmalar yuqori o'ngda, bo'sh joydan sudraladi)
         self.setWindowFlags(frameless_flags())
@@ -263,15 +265,30 @@ class MainWindow(QMainWindow):
         self._rescale(force=True)
         self.show_page(HOME)
         QTimer.singleShot(0, self.home.load)
+        self.check_files()
 
     # ------------------------------------------------------------ ctx API (sahifalar uchun)
     def state(self, video_id):
         return self.manager.track_state(video_id)
 
-    def is_downloaded(self, tr):
-        if isinstance(tr, Media):
-            return self.history.has_base(tr.base)
-        return self.history.is_downloaded(tr)
+    def file_state(self, tr):
+        return self.history.file_state(tr)
+
+    def check_files(self):
+        """Yuklangan fayllar joyidami: fonda tekshiriladi (sekin USB/tarmoq diski oynani qotirmasin)."""
+        if self._checking:
+            self._check_again = True
+            return
+        self._checking, self._check_again = True, False
+        run_async(self.history.scan, on_done=self._files_checked)
+
+    def _files_checked(self, changed: bool):
+        self._checking = False
+        if changed:
+            self.refresh_lists()
+            self.downloads.refresh_history()
+        if self._check_again:
+            self.check_files()
 
     def web_pages(self):
         return (self.youtube, self.browser)
@@ -417,6 +434,10 @@ class MainWindow(QMainWindow):
         if not tracks:
             self.toast(t("nothing_selected"), error=True)
             return
+        if len(tracks) == 1 and not force and self.history.is_downloaded(tracks[0]):
+            if not ask(self, "YuklaPro", t("redownload_q")):
+                return
+            force = True
         # papka nomi: bitta artistning qo'shiqlari bo'lsa - artist nomi
         artists = {tr.main_artist for tr in tracks if tr.main_artist}
         if not isinstance(tracks[0], Media) and len(artists) == 1 and (
@@ -524,6 +545,7 @@ class MainWindow(QMainWindow):
             self.mini.refresh_theme()
         for p in self.panels:
             p.view.viewport().update()
+        self.downloads.refresh_history()
         self.centralWidget().update()
 
     def _playing_changed(self, vid):
@@ -568,6 +590,7 @@ class MainWindow(QMainWindow):
         self._update_dl_badge()
         if not b or getattr(self.app_ctx, "window", self) is not self:  # qayta qurilgan eski oyna emas
             return
+        self.check_files()
         self._maybe_power_action()
         if not b.complete:  # to'xtatilganlari bor: partiya hali tugamagan, xabar chiqmaydi
             self.refresh_lists()
@@ -742,6 +765,8 @@ class MainWindow(QMainWindow):
         super().changeEvent(e)
         if e.type() == QEvent.Type.WindowStateChange:
             self._sync_frame()
+        elif e.type() == QEvent.Type.ActivationChange and self.isActiveWindow():
+            self.check_files()       # foydalanuvchi fayllarni Explorer'da o'chirgan bo'lishi mumkin
 
     def showEvent(self, e):
         if getattr(self, "bg", None) is not None:

@@ -11,7 +11,6 @@ from PySide6.QtWidgets import (QButtonGroup, QComboBox, QFileDialog, QFrame, QHB
                                QVBoxLayout, QWidget)
 
 from app.i18n import t
-from app.downloader import file_size
 from app.rate import fmt_eta, fmt_size, fmt_speed
 from app.models import ST_CANCEL, ST_DONE, ST_ERR, ST_FINAL, ST_NET, ST_PAUSE, ST_PENDING, ST_RUN, ST_SKIP, ST_WAIT
 
@@ -495,7 +494,7 @@ class DownloadsPage(ScrollPage):
         self.manager.batch_changed.connect(self._batch)
         self.manager.batch_finished.connect(self._batch)
         self.manager.batch_finished.connect(lambda _bid: self.sort_key() in ("big", "small") and self._resort())
-        self.manager.history_changed.connect(self._hist_dirty)
+        self.manager.history_changed.connect(self.refresh_history)
         self._hist_stale = True
         for b in self.manager.batches:
             self._added(b)
@@ -615,7 +614,7 @@ class DownloadsPage(ScrollPage):
             self.web_card.clear_finished()
         self.empty.setVisible(not self.cards and not (self.web_card is not None and self.web_card.isVisible()))
 
-    def _hist_dirty(self):
+    def refresh_history(self):
         self._hist_stale = True
         if self.stack.currentIndex() == 1:
             self._fill_history()
@@ -629,14 +628,14 @@ class DownloadsPage(ScrollPage):
         if not items:
             self.hist.addTopLevelItem(QTreeWidgetItem(["", t("hist_empty"), "", ""]))
             return
-        rows = [(x, file_size(x.get("path", ""))) for x in items]
+        rows = [(x, self.ctx.history.size(x.get("path") or "")) for x in items]
         name = lambda x: f"{x.get('artist', '')} - {x.get('title', '')}".strip(" -").casefold()  # noqa: E731
         k = self.sort_key()
         if k == "old":
             rows.sort(key=lambda r: r[0].get("time", 0))
         elif k in ("big", "small"):
-            # fayli yo'q (ko'chirilgan/ZIP) yozuvlar oxirida
-            rows.sort(key=lambda r: (r[1] == 0, -r[1] if k == "big" else r[1]))
+            # fayli yo'q yozuvlar oxirida
+            rows.sort(key=lambda r: (r[1] <= 0, -r[1] if k == "big" else r[1]))
         elif k == "name":
             rows.sort(key=lambda r: name(r[0]))
         else:
@@ -644,7 +643,11 @@ class DownloadsPage(ScrollPage):
         for x, size in rows:
             when = datetime.datetime.fromtimestamp(x.get("time", 0)).strftime("%d.%m.%Y %H:%M")
             it = QTreeWidgetItem([when, f"{x.get('artist', '')} - {x.get('title', '')}",
-                                  fmt_size(size) if size else "—", x.get("path", "")])
+                                  t("file_missing_short") if size < 0 else fmt_size(size) if size else "—",
+                                  x.get("path", "")])
+            if size < 0:
+                for col in range(4):
+                    it.setForeground(col, QColor(C["text3"]))
             it.setTextAlignment(2, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             it.setData(0, Qt.ItemDataRole.UserRole, x.get("path", ""))
             it.setToolTip(3, x.get("path", ""))

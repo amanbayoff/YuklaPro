@@ -30,10 +30,11 @@ STRINGS: dict[str, dict[str, str]] = {
     "loading": {"uz": "Yuklanmoqda…", "ru": "Загрузка…"},
     "retry": {"uz": "Qayta urinish", "ru": "Повторить"},
     "trend_chip": {"uz": "Trenddagi", "ru": "В тренде"},
-    "trend_tip": {"uz": "Hozir trenddagi va yangi chiqqan qo'shiqlar (40 tagacha)", "ru": "Сейчас в тренде и новые песни (до 40)"},
+    "trend_tip": {"uz": "Hozir trenddagi qo'shiqlar (20 tagacha)", "ru": "Песни, которые сейчас в тренде (до 20)"},
     "trend_songs": {"uz": "Trenddagi qo'shiqlar", "ru": "Песни в тренде"},
-    "method_explore": {"uz": "YouTube Music: trendda", "ru": "YouTube Music: в тренде"},
-    "method_trend_search": {"uz": "yangi qo'shiqlar playlisti", "ru": "плейлист новинок"},
+    "trend_refresh": {"uz": "Trend ro'yxatini yangilash", "ru": "Обновить список трендов"},
+    "method_trend": {"uz": "YouTube Music trendi", "ru": "тренды YouTube Music"},
+    "method_apple": {"uz": "eng ko'p tinglanganlar reytingi", "ru": "рейтинг самых прослушиваемых"},
     "err_no_trend": {"uz": "Bu davlat uchun trenddagi qo'shiqlar topilmadi.", "ru": "Для этой страны песни в тренде не найдены."},
     "err_no_chart": {"uz": "Bu davlat uchun top ro'yxat topilmadi.", "ru": "Для этой страны топ не найден."},
     # qidiruv
@@ -70,6 +71,9 @@ STRINGS: dict[str, dict[str, str]] = {
                     "ru": "Всё уже скачано. Включите «Скачать заново»."},
     "views": {"uz": "ko'rish", "ru": "просм."},
     "downloaded_mark": {"uz": "✓ yuklangan", "ru": "✓ скачано"},
+    "file_missing": {"uz": "avval yuklangan, fayl yo'q", "ru": "было скачано, файла нет"},
+    "file_missing_short": {"uz": "fayl yo'q", "ru": "файла нет"},
+    "redownload_q": {"uz": "Bu fayl bor. Qayta yuklansinmi?", "ru": "Этот файл уже есть. Скачать заново?"},
     "badge_video": {"uz": "KLIP", "ru": "КЛИП"},
     # menyu
     "m_download": {"uz": "Yuklash", "ru": "Скачать"},
@@ -463,17 +467,13 @@ STRINGS: dict[str, dict[str, str]] = {
     "s_auto_resume": {"uz": "Ochilganda tugallanmagan yuklashlarni davom ettirish", "ru": "Продолжать незавершённые загрузки при запуске"},
     "yes": {"uz": "Ha", "ru": "Да"},
     "no": {"uz": "Yo'q", "ru": "Нет"},
-    # UI-2: Sozlamalar bo'limlari, trend "Ko'proq", mini-pleer
+    # UI-2: Sozlamalar bo'limlari, mini-pleer
     "st_tab_general": {"uz": "Umumiy", "ru": "Общие"},
     "st_tab_download": {"uz": "Yuklash", "ru": "Загрузка"},
     "st_tab_account": {"uz": "Hisob", "ru": "Аккаунт"},
     "st_tab_web": {"uz": "Brauzer", "ru": "Браузер"},
     "st_tab_update": {"uz": "Yangilanish", "ru": "Обновления"},
     "st_tab_clean": {"uz": "Tozalash", "ru": "Очистка"},
-    "more_btn": {"uz": "Ko'proq ko'rsatish", "ru": "Показать ещё"},
-    "more_loading": {"uz": "Yuklanmoqda…", "ru": "Загрузка…"},
-    "more_err": {"uz": "Yuklab bo'lmadi: {e}. Qayta bosing", "ru": "Не удалось загрузить: {e}. Нажмите ещё раз"},
-    "err_no_more": {"uz": "Yangi qo'shiq topilmadi", "ru": "Новых песен не найдено"},
     # 1.8.0: "Brauzer" bo'limi, xatcho'plar, yorliqlar, PiP, internet uzilishi
     "browser_home": {"uz": "Bosh sahifa", "ru": "Домашняя страница"},
     "browser_address_ph": {"uz": "Havola yoki qidiruv", "ru": "Ссылка или поиск"},

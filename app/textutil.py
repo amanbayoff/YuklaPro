@@ -118,7 +118,7 @@ def _norm_simple(text: str) -> str:
     s = unicodedata.normalize("NFKD", s)
     s = "".join(ch for ch in s if not unicodedata.combining(ch))
     s = s.replace("&", " and ").replace("'", "")
-    s = re.sub(r"[^0-9a-z]+", " ", s)
+    s = re.sub(r"[\W_]+", " ", s)      # boshqa alifbolar (봄날) qoladi: aks holda hammasi bir xil kalit bo'lardi
     return re.sub(r"\s+", " ", s).strip()
 
 
@@ -206,7 +206,7 @@ def clean_title(title: str, artists: list[str] | None = None) -> tuple[str, str 
 def track_key(title: str, artist: str = "", artists: list[str] | None = None) -> str:
     """Dublikatlarni aniqlash kaliti: registr, alifbo, qo'shimchalarsiz."""
     clean, label, vtext = clean_title(title, artists or ([artist] if artist else []))
-    key = _norm_simple(clean)
+    key = _norm_simple(clean) or clean      # "!!!" kabi nom
     key = _norm_simple(artist) + "|" + key
     if label:
         key += "|" + label.lower() + ":" + _norm_simple(vtext)

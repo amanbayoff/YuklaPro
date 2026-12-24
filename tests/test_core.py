@@ -112,3 +112,64 @@ def test_settings_history_queue_read_bom_files(tmp_path):
     assert len(History(str(tmp_path / "h.json")).items) == 1
     (tmp_path / "q.json").write_text(bom + json.dumps({"version": 1, "batches": [{"id": "x"}]}), encoding="utf-8")
     assert QueueStore(str(tmp_path / "q.json")).load() == [{"id": "x"}]
+
+
+def test_key_other_alphabets_do_not_collide():
+    assert k("봄날", "방탄소년단") != k("가을", "방탄소년단")
+    assert k("!!!", "A") != k("???", "A")
+    assert k("Медина", "Jah Khalib") == k("Medina", "Jah Khalib")
+
+
+def test_history_deleted_files(tmp_path, monkeypatch):
+    """Fayl o'chirilsa: is_downloaded darhol, file_state - scan() dan keyin (chizishda disk o'qilmaydi)."""
+    from app.history import History
+    from app.media import Media, with_opts
+    from app.models import Track
+    h = History(str(tmp_path / "h.json"))
+    f = tmp_path / "a.mp3"
+    f.write_bytes(b"12345")
+    tr = Track(video_id="v1", title="Peshta", artists=["Xamdam Sobirov"])
+    same = Track(video_id="v2", title="PESHTA (Official Video)", artists=["Xamdam Sobirov"])
+    assert h.file_state(tr) == "" and not h.is_downloaded(tr)
+    h.add(tr, str(f))
+    assert h.file_state(tr) == h.file_state(same) == "ok" and h.is_downloaded(same) and h.size(str(f)) == 5
+    assert h.scan() is False
+    f.unlink()
+    assert not h.is_downloaded(tr) and h.file_state(tr) == "ok"      # hali tekshirilmagan
+    assert h.scan() is True and h.file_state(tr) == "missing" and h.size(str(f)) == -1
+    h.add(tr, str(tmp_path))                                         # eski ZIP yozuvi: papka
+    assert h.file_state(tr) == "ok" and h.is_downloaded(tr)
+    # havoladan: bir video ikki formatda, bittasi o'chirilgan
+    base = Media(video_id="youtube:q", title="V", base="youtube:q")
+    a, b = with_opts(base, {"mode": "audio"}), with_opts(base, {"mode": "video"})
+    f.write_bytes(b"1")
+    h.add(a, str(f))
+    h.add(b, str(tmp_path / "yoq.mp4"))
+    assert h.file_state(base) == "ok" and h.is_downloaded(a) and not h.is_downloaded(b)
+    # qayta ochilganda: tekshiruvgacha "ok", keyin haqiqiy holat
+    h2 = History(str(tmp_path / "h.json"))
+    assert h2.file_state(b) == "ok"
+    f.unlink()
+    h2.scan()
+    assert h2.file_state(base) == "missing"
+    # chizish yo'li diskka tegmaydi
+    monkeypatch.setattr(h2, "_probe", lambda p: 1 / 0)
+    assert h2.file_state(base) == "missing"
+
+
+def test_history_dead_disk_asked_once(tmp_path, monkeypatch):
+    """Uzilgan USB/tarmoq diski: har fayl uchun alohida kutilmaydi."""
+    from app import history
+    from app.models import Track
+    h = history.History(str(tmp_path / "h.json"))
+    for i in range(5):
+        h.add(Track(video_id=f"v{i}", title=f"S{i}", artists=["A"]), str(tmp_path / f"{i}.mp3"))
+    calls = []
+
+    def stat(p):
+        calls.append(p)
+        raise OSError("uzilgan")
+    monkeypatch.setattr(history.os, "stat", stat)
+    monkeypatch.setattr(history.os.path, "exists", lambda p: False)
+    h.scan()
+    assert len(calls) == 1 and h.size(str(tmp_path / "3.mp3")) == -1

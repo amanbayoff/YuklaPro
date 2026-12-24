@@ -397,3 +397,14 @@ pytest 171/6 skip, smoke 223/223. Qo'lda tekshirilmagan: haqiqiy music.youtube.c
       yorliqlar, xatcho'plar, fayl yuklash, oflayn/yiqilish xabari va tiklanish, PiP, mini-pleer, mavzu, uz/ru),
       rt_kill/rt_net/rt_pause/rt_restart Linux'da OK (rt_youtube - bulutda YouTube yopiq), selftest OK,
       pytest 195/6 skip, smoke 309/309. APP_VERSION/installer.iss 1.8.0, CHANGELOG.md + CHANGELOG.ru.md.
+
+## 2.0.0 (foydalanuvchi tasdiqlagan reja; 1-agent bajaradi, 2-agent tekshiradi)
+
+- [x] WP1. Trendlar: KZ/RU - rasmiy "Trending 20 ..." playlisti, UZ (va zaxira) - Apple Music reytingi (qo'shiq nomi+ijrochisi
+      mos kelsagina), 🔄 tugma, "Ko'proq ko'rsatish" olib tashlandi. O'chirilgan fayllar: "fayl yo'q" belgisi, savolsiz qayta
+      yuklash, bitta qo'shiqda "Qayta yuklansinmi?", tarixda belgi, ZIP yo'li tarixda; disk fonda tekshiriladi.
+      2-agent: Top (RU) "Top 100 Music Videos"dan; koreyscha kabi nomlar bitta kalitga tushib "yuklangan" bo'lib qolardi.
+      Test: test_feedback_bg_trend, test_core, test_queue, smoke 316/316. Apple reytingi bulutda jonli tekshirilmagan (yopiq).
+- [ ] WP2. Onlayn pleer (Chromium'siz), YouTube va Brauzer bo'limlarini olib tashlash.
+- [ ] WP3. Yangi dizayn.
+- [ ] WP4. To'liq tekshiruv va optimizatsiya.

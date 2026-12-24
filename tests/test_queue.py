@@ -264,3 +264,17 @@ def test_only_conversion_is_redone(song_server, tmp_path, monkeypatch):
     # bo'lak (8 KB) o'qiydi, butun fayl (~490 KB) emas
     assert again <= 16 * 1024, again
     assert len(calls) == 2 and os.path.getsize(path) > 100_000
+
+
+def test_zip_history_has_archive_path(tmp_path):
+    """ZIP: tarixga tayyor arxiv yo'li yoziladi; o'chirilsa - navbat o'tkazib yubormaydi."""
+    from app.history import History
+    h = History(str(tmp_path / "h.json"))
+    m = downloader.DownloadManager(_settings(tmp_path), h, processor=_ok)
+    b = m.enqueue(_tracks(3), "X", True, False)
+    assert _wait(lambda: b.finished)
+    assert b.zip_path.endswith("X.zip") and {x["path"] for x in h.items} == {b.zip_path} and len(h.items) == 3
+    assert {it.status for it in m.enqueue(_tracks(3), "X", True, False).items} == {"skip"}
+    os.remove(b.zip_path)
+    b = m.enqueue(_tracks(3), "X", False, False)
+    assert _wait(lambda: b.finished) and b.counts()["done"] == 3

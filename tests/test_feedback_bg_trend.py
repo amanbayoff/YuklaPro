@@ -157,24 +157,131 @@ def ytm():
     return YTM(factory=FakeYTMusic)
 
 
-def test_trending_explore_for_supported_country(ytm):
-    res = ytm.trending("KZ")
-    assert res["method"] == "explore"
-    assert len(res["tracks"]) == 40          # 30 trend + yangi kliplar bilan to'ldirildi
-    assert res["tracks"][0].title == "Trend qo'shiq 0"
-    assert "Trending" in res["source"]
+def _apple(monkeypatch, *rows):
+    """Apple reytingi o'rniga: (ijrochi, nom) qatorlari yoki xato."""
+    calls = []
+
+    def chart(country):
+        calls.append(country)
+        if rows and isinstance(rows[0], Exception):
+            raise rows[0]
+        return list(rows)
+    monkeypatch.setattr("app.ytm._apple_chart", chart)
+    return calls
 
 
-def test_trending_uz_falls_back_to_search(ytm):
-    res = ytm.trending("UZ")                 # UZ - ytmusicapi location yo'q
-    assert res["method"] == "search" and res["tracks"]
-    assert len(res["tracks"]) <= 40
+def test_trending_official_playlist(ytm, monkeypatch):
+    """KZ/RU: aynan shu nomli OLAK5uy_ playlist (eski PLFgquLnL... va o'xshash nomlisi emas)."""
+    calls = _apple(monkeypatch)
+    for country, title in (("KZ", "Trending 20 Kazakhstan"), ("RU", "Trending 20 Russia")):
+        res = ytm.trending(country)
+        assert (res["method"], res["source"]) == ("trend", title)
+        assert [x.title for x in res["tracks"]] == [f"Trend qo'shiq {i}" for i in range(20)]
+    assert calls == []
+
+
+def test_trending_uz_apple_keeps_order_and_drops_wrong_songs(ytm, monkeypatch):
+    catalog = {"Peshta": [song("no", "Peshta", "Boshqa Ijrochi"), song("rmx", "Peshta (Remix)", "Xamdam Sobirov"),
+                          song("ok1", "PESHTA (Official Video)", "Xamdam Sobirov")],
+               "Медина": [song("ok2", "Medina", "Jah Khalib")],
+               "Yo'q": [song("no2", "Yo'q edi", "Kimdir")],
+               "Malohat": [],
+               "I Got Love": [song("ok3", "I Got Love (feat. Рем Дигга)", "Эндшпиль")]}
+    monkeypatch.setattr(FakeYTMusic, "search", lambda self, q, filter=None, limit=20: next(
+        v for k, v in catalog.items() if k in q))
+    calls = _apple(monkeypatch, ("Xamdam Sobirov", "Peshta"), ("Kimdir", "Yo'q"), ("Jah Khalib", "Медина"),
+                   ("Xamdam Sobirov", "Malohat"), ("Miyagi & Эндшпиль", "I Got Love"))
+    res = ytm.trending("UZ")
+    assert [x.video_id for x in res["tracks"]] == ["ok1", "ok2", "ok3"]
+    assert (res["method"], res["source"], calls) == ("apple", "Apple Music", ["UZ"])
+
+
+def test_trending_apple_fills_from_rest_of_chart(ytm, monkeypatch):
+    """Topilmaganlar o'rniga reytingning davomi, lekin 20 tadan ko'p emas."""
+    def search(self, q, filter=None, limit=20):
+        a, n = q.split(" ")
+        return [] if int(a[1:]) % 2 else [song("v" + a, n, a)]
+    monkeypatch.setattr(FakeYTMusic, "search", search)
+    _apple(monkeypatch, *[(f"A{i}", f"Q{i}") for i in range(50)])
+    assert [x.title for x in ytm.trending("UZ")["tracks"]] == [f"Q{i}" for i in range(0, 40, 2)]
+
+
+def test_trending_falls_back_to_apple(ytm, monkeypatch):
+    calls = _apple(monkeypatch, ("Bojalar", "Yor-yor"))
+    monkeypatch.setattr(ytm, "_trending_youtube", lambda c: None)
+    assert ytm.trending("KZ")["method"] == "apple"
+
+    def boom(c):
+        raise RuntimeError("net")
+    monkeypatch.setattr(ytm, "_trending_youtube", boom)
+    assert ytm.trending("RU")["method"] == "apple" and calls == ["KZ", "RU"]
+
+
+def test_trending_cache_and_fresh(ytm, monkeypatch):
+    n = []
+    monkeypatch.setattr(ytm, "_trending_youtube", lambda c: n.append(c) or {"tracks": [len(n)]})
+    assert ytm.trending("RU")["tracks"] == ytm.trending("RU")["tracks"] == [1]
+    assert ytm.trending("RU", fresh=True)["tracks"] == [2] == ytm.trending("RU")["tracks"]
 
 
 def test_trending_error_when_nothing(ytm, monkeypatch):
+    from app.errors import UserError
     monkeypatch.setattr(FakeYTMusic, "search", lambda self, q, filter=None, limit=20: [])
-    with pytest.raises(Exception):
+    _apple(monkeypatch, ("A", "B"))
+    with pytest.raises(UserError):
         ytm.trending("UZ")
+    _apple(monkeypatch, ConnectionError("net"))
+    with pytest.raises(ConnectionError):
+        ytm.trending("KZ")
+
+
+def test_trending_partial_network_failure(ytm, monkeypatch):
+    """Qidiruvlarning ko'pi xato bersa - xato (chala ro'yxat eskisini almashtirmasin); ozi bo'lsa - keshlanmaydi."""
+    bad = [15]
+
+    def search(self, q, filter=None, limit=20):
+        a, n = q.split(" ")
+        if int(a[1:]) < bad[0]:
+            raise ConnectionError("net")
+        return [song("v" + a, n, a)]
+    monkeypatch.setattr(FakeYTMusic, "search", search)
+    _apple(monkeypatch, *[(f"A{i}", f"Q{i}") for i in range(20)])
+    with pytest.raises(ConnectionError):
+        ytm.trending("UZ")
+    bad[0] = 2
+    assert len(ytm.trending("UZ")["tracks"]) == 18
+    bad[0] = 0
+    assert len(ytm.trending("UZ")["tracks"]) == 20
+
+
+def test_apple_chart_uses_backup_host(monkeypatch):
+    import requests
+    from app import ytm as mod
+    urls = []
+
+    class R:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"feed": {"results": [{"artistName": "A", "name": "B", "id": "1"}]}}
+
+    def get(url, timeout):
+        urls.append(url)
+        if len(urls) == 1:
+            raise requests.ConnectionError("x")
+        return R()
+    monkeypatch.setattr(requests, "get", get)
+    assert mod._apple_chart("UZ") == [("A", "B")]
+    assert len(urls) == 2 and all("/uz/music/most-played/50/songs.json" in u for u in urls)
+    monkeypatch.setattr(R, "json", lambda self: {})
+    with pytest.raises(KeyError):
+        mod._apple_chart("UZ")
+
+
+def test_top_ru_uses_top100_not_trending(ytm):
+    res = ytm.charts("RU", 50)
+    assert res["source"] == "Top 100 Music Videos Russia" and res["tracks"][0].title == "PESHTA"
 
 
 class _Big(FakeYTMusic):
@@ -244,7 +351,8 @@ def test_single_instance_shows_running_copy():
 def test_new_strings_have_both_languages():
     from app.i18n import STRINGS
     for k in ("report_btn", "report_title", "report_send", "report_send_log", "quit_app", "bg_running",
-              "s_background", "trend_chip", "trend_songs", "err_no_trend", "method_explore"):
+              "s_background", "trend_chip", "trend_songs", "err_no_trend", "method_trend", "method_apple",
+              "trend_refresh", "file_missing", "file_missing_short", "redownload_q"):
         assert STRINGS[k]["uz"] and STRINGS[k]["ru"], k
 
 

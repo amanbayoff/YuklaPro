@@ -99,7 +99,7 @@ class ScrollPage(QWidget):
 
 
 # ====================================================================== Bosh sahifa
-TOP_CHOICES = (10, 50, 100, 0)   # 0 - "Trenddagi" (hozir trendda / yangi chiqqan qo'shiqlar)
+TOP_CHOICES = (10, 50, 100, 0)   # 0 - "Trenddagi" (hozir trendda)
 
 
 class HomePage(ScrollPage):
@@ -136,10 +136,16 @@ class HomePage(ScrollPage):
 
         self.h1 = ElideLabel(t("top_songs"), "H1")
         self.src = ElideLabel("", "Muted")
-        head = QVBoxLayout()
-        head.setSpacing(2)
-        head.addWidget(self.h1)
-        head.addWidget(self.src)
+        titles = QVBoxLayout()
+        titles.setSpacing(2)
+        titles.addWidget(self.h1)
+        titles.addWidget(self.src)
+        self.btn_refresh = button("", "Icon", "reload", t("trend_refresh"))
+        self.btn_refresh.setAccessibleName(t("trend_refresh"))
+        self.btn_refresh.clicked.connect(self.refresh)
+        head = QHBoxLayout()
+        head.addLayout(titles, 1)
+        head.addWidget(self.btn_refresh)
         self.lay.addLayout(head)
         self.lay.addLayout(self.status_row())
 
@@ -148,7 +154,6 @@ class HomePage(ScrollPage):
         self.artists.hide()
         self.lay.addWidget(self.artists)
         self.panel = self.make_panel()
-        self.panel.more_requested.connect(self.more)
         self.lay.addWidget(self.panel, 1)
         if self.actions:
             self.actions.download.connect(self._download)
@@ -183,10 +188,9 @@ class HomePage(ScrollPage):
         self.h1.setText(f"{head} · {t('country_' + self.country)}")
         self.src.setText("")
         self.panel.set_tracks([])
+        self.btn_refresh.setVisible(self.trend)
+        self.btn_refresh.setEnabled(True)
         if self.trend:
-            reset = getattr(self.ctx.ytm, "reset_more", None)
-            if reset is not None:
-                reset(self.country)          # "Ko'proq ko'rsatish" manbalari ham boshidan
             fn, args = self.ctx.ytm.trending, (self.country,)
         else:
             fn, args = self.ctx.ytm.charts, (self.country, self.top)
@@ -194,48 +198,41 @@ class HomePage(ScrollPage):
                   on_done=lambda r, q=req: self._loaded(q, r),
                   on_error=lambda e, q=req: self._failed(q, e))
 
+    def refresh(self):
+        """🔄 (faqat trendda): keshni chetlab qayta oladi. Xato bo'lsa ko'rinib turgan ro'yxat qoladi."""
+        self._req += 1
+        req = self._req
+        self.show_loading()
+        self.btn_refresh.setEnabled(False)
+        run_async(self.ctx.ytm.trending, self.country, fresh=True,
+                  on_done=lambda r, q=req: self._loaded(q, r),
+                  on_error=lambda e, q=req: self._refresh_failed(q, e))
+
+    def _refresh_failed(self, req, err):
+        if req != self._req:
+            return
+        self.btn_refresh.setEnabled(True)
+        if not self.panel.model.all:
+            self._failed(req, err)
+            return
+        self.hide_status()
+        self.ctx.toast(friendly(err), error=True)
+
     def _loaded(self, req, res):
         if req != self._req:
             return
         self.hide_status()
+        self.btn_refresh.setEnabled(True)
         for tr in res["tracks"]:
             tr.checked = False
-        self.panel.set_tracks(list(res["tracks"]) if self.trend else res["tracks"][: self.top])
-        # faqat trenddagi: ro'yxat oxirida "Ko'proq ko'rsatish" (Top 10/50/100 - yo'q)
-        self.panel.model.set_footer("more" if self.trend and res["tracks"] else "")
-        method = {"charts": t("method_charts"), "explore": t("method_explore")}.get(
-            res["method"], t("method_trend_search") if self.trend else t("method_search"))
-        self.src.setText(t("source", src=f"{res['source']} ({method})"))
+        self.panel.set_tracks(res["tracks"] if self.trend else res["tracks"][: self.top])
+        self.src.setText(t("source", src=f"{res['source']} ({t('method_' + res['method'])})"))
         self.artists.set_items(res.get("artists") or [])
 
     def _failed(self, req, err):
         if req != self._req:
             return
         self.show_error(friendly(err))
-
-    # ------------------------------------------------------------ trend: "Ko'proq ko'rsatish"
-    def more(self):
-        model = self.panel.model
-        if not self.trend or model.footer == "loading":
-            return
-        req = self._req
-        model.set_footer("loading")
-        run_async(self.ctx.ytm.trending_more, self.country, list(model.all),
-                  on_done=lambda r, q=req: self._more_done(q, r),
-                  on_error=lambda e, q=req: self._more_failed(q, e))
-
-    def _more_done(self, req, res):
-        if req != self._req:
-            return
-        for tr in res["tracks"]:
-            tr.checked = False
-        self.panel.model.append_tracks(res["tracks"])
-        self.panel.model.set_footer("more")       # tugma yana ro'yxat oxirida
-
-    def _more_failed(self, req, err):
-        if req != self._req:
-            return
-        self.panel.model.set_footer("error", friendly(err))
 
     def _download(self, tracks, zip_, num, force):
         head = t("trend_songs") if self.trend else f"Top {self.top}"

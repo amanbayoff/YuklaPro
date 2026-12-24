@@ -1,6 +1,7 @@
 """YouTube Music bilan ishlash (ytmusicapi): qidiruv, artist, chartlar."""
 from __future__ import annotations
 
+import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -8,7 +9,8 @@ from concurrent.futures import ThreadPoolExecutor
 from .errors import UserError
 from .i18n import t
 from .models import Track, dedupe, track_from_item
-from .textutil import cyr_to_lat, has_cyrillic, has_latin, lat_to_cyr
+from .textutil import cyr_to_lat, has_cyrillic, has_latin, lat_to_cyr, track_key
+from .textutil import _norm_simple as norm
 
 COUNTRIES = {"UZ": "Uzbekistan", "KZ": "Kazakhstan", "RU": "Russia"}
 _FALLBACK_QUERIES = {
@@ -16,17 +18,30 @@ _FALLBACK_QUERIES = {
     "KZ": ["Top 50 Kazakhstan", "Kazakhstan Top 100", "Казахстан топ 50", "Қазақстан топ"],
     "RU": ["Top 50 Russia", "Россия топ 100", "Russia Top 100"],
 }
-# "Trenddagi (yangi chiqqan) qo'shiqlar": get_explore() faqat SUPPORTED_LOCATIONS dagi davlatlar uchun
-# (UZ yo'q) - shunda va xato bo'lsa, shu qidiruvlar bo'yicha playlistlar ({y} - joriy yil)
-_TREND_QUERIES = {
-    "UZ": ["Yangi o'zbek qo'shiqlari {y}", "Uzbek new songs {y}", "Trending Uzbekistan", "Новые узбекские песни {y}",
-           "O'zbek xit {y}"],
-    "KZ": ["Trending Kazakhstan", "Казахстан новинки {y}", "Qazaq new songs {y}", "Жаңа қазақ әндері {y}"],
-    "RU": ["Trending Russia", "Новинки {y}", "Хиты {y} новые", "Russia new songs {y}"],
-}
-TREND_N = 40
-MORE_N = 20                # "Ko'proq ko'rsatish": har bosishda shuncha yangi qo'shiq
-MORE_CALLS = 14            # bitta bosishda eng ko'pi bilan shuncha tarmoq so'rovi
+TREND_N = 20
+# Apple Music reytingi: UZ uchun (YouTube'da rasmiy trend yo'q) va YouTube ro'yxati ochilmasa. Ikkinchisi - zaxira host
+_APPLE_URLS = ("https://rss.marketingtools.apple.com/api/v2/{cc}/music/most-played/50/songs.json",
+               "https://rss.applemarketingtools.com/api/v2/{cc}/music/most-played/50/songs.json")
+_NAME_SPLIT = re.compile(r",|&|\s(?:x|х|и|va|and|feat\.?|ft\.?)\s", re.I)
+
+
+def _names(*artists: str) -> set[str]:
+    """Ijrochilar nomlari solishtirish uchun: "Miyagi & Эндшпиль" -> {"miyagi", "endshpil"}."""
+    return {norm(n) for a in artists for n in _NAME_SPLIT.split(a)} - {""}
+
+
+def _apple_chart(country: str) -> list[tuple[str, str]]:
+    """Apple Music'da eng ko'p tinglangan qo'shiqlar: [(ijrochi, nom)], reyting tartibida."""
+    import requests  # kechiktirilgan import: ilova tezroq ochiladi
+    err = None
+    for url in _APPLE_URLS:
+        try:
+            r = requests.get(url.format(cc=country.lower()), timeout=15)
+            r.raise_for_status()
+            return [(x["artistName"], x["name"]) for x in r.json()["feed"]["results"]]
+        except (requests.RequestException, ValueError, KeyError, TypeError) as e:
+            err = e
+    raise err
 
 
 class YTM:
@@ -36,28 +51,7 @@ class YTM:
         self._local = threading.local()
         self._factory = factory
         self._chart_cache: dict[tuple, tuple[float, dict]] = {}
-        self._trend_cache: dict[tuple, tuple[float, dict]] = {}
-        self._more: dict[str, dict] = {}     # "Ko'proq ko'rsatish" holati (davlat bo'yicha)
-        self._more_lock = threading.Lock()   # ikki fon oqimi bitta holatni (pool) bir vaqtda o'zgartirmasin
-
-    def api_at(self, country: str):
-        """Shu davlat "joylashuvi" bilan YTMusic (get_explore uchun). Qo'llab-quvvatlanmasa - None."""
-        cache = getattr(self._local, "loc", None)
-        if cache is None:
-            cache = self._local.loc = {}
-        if country not in cache:
-            try:
-                if self._factory:
-                    inst = self._factory()
-                    if hasattr(inst, "set_location"):
-                        inst.set_location(country)
-                else:
-                    from ytmusicapi import YTMusic
-                    inst = YTMusic(language="en", location=country)
-            except Exception:  # noqa: BLE001 - masalan UZ: "Location not supported"
-                inst = None
-            cache[country] = inst
-        return cache[country]
+        self._trend_cache: dict[str, tuple[float, dict]] = {}
 
     def api(self):
         inst = getattr(self._local, "inst", None)
@@ -252,6 +246,9 @@ class YTM:
             options = countries.get("options") or []
             selected = str((countries.get("selected") or {}).get("text") or "")
             pls = ch.get("videos") or ch.get("daily") or ch.get("weekly") or []
+            # birinchisi endi "Trending 20 ..." bo'lishi mumkin: top uchun "Top 100 Music Videos ..."
+            pls = ([p for p in pls if str(p.get("title")).startswith("Top 100 Music Videos")]
+                   or [p for p in pls if not str(p.get("title")).startswith("Trending")])
             is_global = selected.lower() in ("global", "весь мир", "worldwide") or "global" in str(
                 (pls[0].get("title") if pls else "")).lower()
             if pls and (country in options if options else not is_global):
@@ -317,197 +314,70 @@ class YTM:
                         return result
         return result
 
-    # ------------------------------------------------------------ trenddagi (yangi) qo'shiqlar
-    def trending(self, country: str, n: int = TREND_N) -> dict:
-        """Hozir trenddagi / yangi chiqqan qo'shiqlar. Qaytaradi: {tracks, artists, source, method}."""
-        ck = (country, n)
-        cached = self._trend_cache.get(ck)
-        if cached and time.time() - cached[0] < 1800:
+    # ------------------------------------------------------------ trenddagi qo'shiqlar
+    def trending(self, country: str, fresh: bool = False) -> dict:
+        """Hozir trenddagi TREND_N ta qo'shiq. Qaytaradi: {tracks, artists, source, method}.
+        method: 'trend' (YouTube Music'ning rasmiy ro'yxati) yoki 'apple' (Apple Music reytingi).
+        fresh - 30 daqiqalik keshni chetlab."""
+        cached = self._trend_cache.get(country)
+        if cached and not fresh and time.time() - cached[0] < 1800:
             return cached[1]
         result = None
-        err = None
-        try:
-            result = self._trending_explore(country, n)
-        except Exception as e:  # noqa: BLE001
-            err = e
-        if result is None or len(result["tracks"]) < n // 2:
-            more = self._trending_search(country, n, result)
-            result = more or result
-        if not result or not result["tracks"]:
-            if err:
-                raise err
-            raise UserError(t("err_no_trend"))
-        self._trend_cache[ck] = (time.time(), result)
-        return result
-
-    def _trending_explore(self, country: str, n: int):
-        api = self.api_at(country)
-        if api is None:
-            return None
-        ex = api.get_explore() or {}
-        tracks: list[Track] = []
-        source = ""
-        tr = ex.get("trending") or {}
-        pid = str(tr.get("playlist") or "")
-        if pid:
-            pid = pid[2:] if pid.startswith("VL") else pid
+        if country != "UZ":
             try:
-                pl = api.get_playlist(pid, limit=n + 20)
-                tracks += [x for x in (track_from_item(i, "trend") for i in pl.get("tracks") or []) if x]
-                source = pl.get("title") or ""
-            except Exception:  # noqa: BLE001 - playlist ochilmasa karuseldagi qo'shiqlar
+                result = self._trending_youtube(country)
+            except Exception:  # noqa: BLE001 - ochilmasa Apple reytingi
                 pass
-            if not tracks:
-                tracks += [x for x in (track_from_item(i, "trend") for i in tr.get("items") or []) if x]
-        if len(tracks) < n:   # yangi chiqqan kliplar bilan to'ldirish
-            tracks += [x for x in (track_from_item(i, "trend") for i in ex.get("new_videos") or []) if x]
-        tracks = dedupe(tracks)[:n]
-        if not tracks:
-            return None
-        return {"tracks": tracks, "artists": [], "source": source or "YouTube Music Explore", "method": "explore"}
-
-    def _trending_search(self, country: str, n: int, base: dict | None):
-        api = self.api()
-        year = time.localtime().tm_year
-        result = dict(base) if base else None
-        tried = 0
-        for q in _TREND_QUERIES.get(country, []):
-            q = q.format(y=year)
-            got = False
-            for flt in ("featured_playlists", "community_playlists"):
-                if got:
-                    break  # shu so'rov bo'yicha featured topildi - community kerak emas
-                try:
-                    found = api.search(q, filter=flt, limit=5)
-                except Exception:  # noqa: BLE001
-                    continue
-                for pl in found[:2]:
-                    pid = pl.get("browseId") or pl.get("playlistId")
-                    if not pid:
-                        continue
-                    try:
-                        data = api.get_playlist(pid, limit=n + 10)
-                    except Exception:  # noqa: BLE001
-                        continue
-                    tracks = [x for x in (track_from_item(i, "trend") for i in data.get("tracks") or []) if x]
-                    if len(tracks) < 5:
-                        continue
-                    got = True
-                    tried += 1
-                    if result is None:
-                        result = {"tracks": dedupe(tracks)[:n], "artists": [],
-                                  "source": data.get("title") or pl.get("title") or q, "method": "search"}
-                    else:
-                        result["tracks"] = dedupe(result["tracks"] + tracks)[:n]
-                    if len(result["tracks"]) >= n or tried >= 3:
-                        return result
+        complete = True
+        if result is None:
+            result, complete = self._trending_apple(country)
+        if complete:
+            self._trend_cache[country] = (time.time(), result)
         return result
 
-    # ------------------------------------------------------------ trenddagi: "Ko'proq ko'rsatish"
-    def trending_more(self, country: str, shown: list[Track], n: int = MORE_N) -> dict:
-        """Ko'rsatilganlardan (shown) tashqari yana n ta trenddagi qo'shiq - dublikatsiz va tugamaydi.
-        Manbalar ketma-ket: trend playlistining davomi -> yangi kliplar -> trend qidiruvlari (playlistlar,
-        qo'shiqlar) -> chart -> o'xshash qo'shiqlar radiosi (ko'rsatilganlardan; cheksiz).
-        Qaytaradi: {tracks}. Hech narsa topilmasa UserError (tugma qoladi, qayta bosish mumkin)."""
-        with self._more_lock:
-            return self._trending_more(country, shown, n)
+    def _trending_youtube(self, country: str) -> dict | None:
+        title = f"Trending 20 {COUNTRIES[country]}"
+        for pl in self.api().search(title, filter="featured_playlists"):
+            pid = str(pl.get("browseId") or "").removeprefix("VL")
+            # shu nomli eski (2019-yilgi, PLFgquLnL...) playlist ham chiqadi - joriysi faqat OLAK5uy_
+            if pl.get("title") != title or not pid.startswith("OLAK5uy_"):
+                continue
+            items = self.api().get_playlist(pid, limit=TREND_N).get("tracks") or []
+            tracks = dedupe([x for x in (track_from_item(i, "trend") for i in items) if x])[:TREND_N]
+            if tracks:
+                return {"tracks": tracks, "artists": [], "source": title, "method": "trend"}
+        return None
 
-    def reset_more(self, country: str | None = None):
-        """Ro'yxat qaytadan yuklandi: "Ko'proq" manbalari boshidan (ishlayotgan oqim eski holat bilan tugaydi)."""
-        if country is None:
-            self._more = {}
-        else:
-            self._more.pop(country, None)
+    def _trending_apple(self, country: str) -> tuple[dict, bool]:
+        """Reytingdagi qo'shiqlar YouTube Music'dan topiladi. Qaytaradi: (natija, hamma qidiruv xatosizmi)."""
+        chart = _apple_chart(country)
+        tracks: list[Track] = []
+        errors = []
 
-    def _trending_more(self, country: str, shown: list[Track], n: int) -> dict:
-        st = self._more.setdefault(country, {"step": 0, "pool": [], "radio": 0})
-        ids = {tr.video_id for tr in shown}
-        keys = {tr.key for tr in shown}
-        out: list[Track] = []
-
-        def take():
-            while st["pool"] and len(out) < n:
-                tr = st["pool"].pop(0)
-                if tr.video_id in ids or tr.key in keys:
-                    continue
-                ids.add(tr.video_id)
-                keys.add(tr.key)
-                out.append(tr)
-
-        take()
-        steps = self._more_steps(country)
-        calls = 0
-        err = None
-        while len(out) < n and calls < MORE_CALLS:
-            calls += 1
+        def find(entry):
             try:
-                if st["step"] < len(steps):
-                    st["step"] += 1
-                    got = steps[st["step"] - 1]()
-                else:
-                    got = self._more_radio(st, shown + out)
-            except Exception as e:  # noqa: BLE001 - bitta manba ishlamasa keyingisi
-                err, got = e, []
-            st["pool"].extend(dedupe([x for x in got if x]))
-            take()
-        if not out:
-            if err is not None:
-                raise err
-            raise UserError(t("err_no_more"))
-        return {"tracks": out}
+                return self._find_song(*entry)
+            except Exception as e:  # noqa: BLE001 - bitta qidiruv xatosi ro'yxatni buzmasin
+                errors.append(e)
+                return None
 
-    def _more_steps(self, country: str) -> list:
-        year = time.localtime().tm_year
-        steps = []
+        with ThreadPoolExecutor(max_workers=8) as ex:
+            for i in range(0, len(chart), TREND_N):     # topilmaganlar o'rniga reytingdagi keyingilari
+                tracks = dedupe(tracks + [x for x in ex.map(find, chart[i:i + TREND_N]) if x])
+                if len(tracks) >= TREND_N or len(errors) >= TREND_N // 2:
+                    break
+        if errors and len(tracks) < TREND_N // 2:       # chala ro'yxat ko'rsatilmasin (eskisi o'rnini olmasin)
+            raise errors[0]
+        if not tracks:
+            raise UserError(t("err_no_trend"))
+        return ({"tracks": tracks[:TREND_N], "artists": [], "source": "Apple Music", "method": "apple"},
+                not errors)
 
-        def explore_playlist():
-            api = self.api_at(country)
-            if api is None:
-                return []
-            ex = api.get_explore() or {}
-            pid = str((ex.get("trending") or {}).get("playlist") or "")
-            pid = pid[2:] if pid.startswith("VL") else pid
-            got = []
-            if pid:
-                pl = api.get_playlist(pid, limit=200)
-                got += [track_from_item(i, "trend") for i in pl.get("tracks") or []]
-            got += [track_from_item(i, "trend") for i in ex.get("new_videos") or []]
-            return got
-
-        steps.append(explore_playlist)
-        for q in _TREND_QUERIES.get(country, []):
-            q = q.format(y=year)
-
-            def playlists(q=q):
-                got = []
-                for flt in ("featured_playlists", "community_playlists"):
-                    try:
-                        found = self.api().search(q, filter=flt, limit=5)
-                    except Exception:  # noqa: BLE001
-                        continue
-                    for pl in found[:3]:
-                        pid = pl.get("browseId") or pl.get("playlistId")
-                        if not pid:
-                            continue
-                        try:
-                            data = self.api().get_playlist(pid, limit=100)
-                        except Exception:  # noqa: BLE001
-                            continue
-                        got += [track_from_item(i, "trend") for i in data.get("tracks") or []]
-                return got
-
-            def songs(q=q):
-                return [track_from_item(i, "trend") for i in self.api().search(q, filter="songs", limit=40) or []]
-
-            steps += [playlists, songs]
-        steps.append(lambda: list(self.charts(country, 100)["tracks"]))
-        return steps
-
-    def _more_radio(self, st: dict, seeds: list[Track]) -> list:
-        """Cheksiz manba: ko'rsatilgan qo'shiqlarning "radio"si (o'xshash qo'shiqlar), navbat bilan."""
-        if not seeds:
-            return []
-        seed = seeds[st["radio"] % len(seeds)]
-        st["radio"] += 1
-        data = self.api().get_watch_playlist(videoId=seed.video_id, radio=True, limit=50) or {}
-        return [track_from_item(i, "trend") for i in data.get("tracks") or []]
+    def _find_song(self, artist: str, name: str) -> Track | None:
+        """Aynan shu qo'shiq (nomi, versiyasi va ijrochisi mos) yoki None - o'xshashi qo'yilmaydi."""
+        want, who = track_key(name, "", [artist]), _names(artist)
+        for it in self.api().search(f"{artist} {name}", filter="songs"):
+            tr = track_from_item(it, "trend")
+            if tr and track_key(tr.title, "", tr.artists) == want and who & _names(*tr.artists):
+                return tr
+        return None

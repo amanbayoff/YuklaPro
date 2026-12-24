@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import stat
 import threading
 import time
 
@@ -14,8 +15,8 @@ class History:
         self.path = path or os.path.join(data_dir(), "history.json")
         self._lock = threading.RLock()
         self.items: list[dict] = []
-        self._ids: set[str] = set()
-        self._keys: set[str] = set()
+        self._files: dict[str, int] = {}     # yo'l -> hajm (papka - 0, fayl yo'q - -1); scan() va add() to'ldiradi
+        self._dead: dict[str, float] = {}    # uzilgan disk -> qachongacha qayta so'ralmaydi
         self.load()
 
     def load(self):
@@ -29,9 +30,11 @@ class History:
             self._reindex()
 
     def _reindex(self):
-        self._ids = {x["video_id"] for x in self.items}
-        self._keys = {x.get("key", "") for x in self.items if x.get("key")}
-        self._bases = {x.get("base", "") for x in self.items if x.get("base")}
+        self._paths: dict[tuple, list[str]] = {}
+        for x in self.items:
+            for k in ("video_id", "key", "base"):
+                if x.get(k):
+                    self._paths.setdefault((k, x[k]), []).append(x.get("path") or "")
 
     def save(self):
         with self._lock:
@@ -43,11 +46,53 @@ class History:
             except OSError:
                 pass
 
-    def is_downloaded(self, track) -> bool:
+    def _probe(self, path: str) -> int:
+        """Diskdan o'qiydi: hajm, papka - 0, yo'q - -1. Uzilgan USB/tarmoq diski sekin javob beradi: shu diskdagi
+        qolgan fayllar uchun 5 soniya qayta so'ralmaydi."""
+        root = os.path.splitdrive(path)[0] + os.sep
+        if time.monotonic() < self._dead.get(root, 0):
+            return -1
+        try:
+            st = os.stat(path)
+            return 0 if stat.S_ISDIR(st.st_mode) else st.st_size
+        except (OSError, ValueError):
+            if not os.path.exists(root):
+                self._dead[root] = time.monotonic() + 5
+            return -1
+
+    def _find(self, track, *fields) -> list[str]:
         with self._lock:
-            return track.video_id in self._ids or (bool(track.key) and track.key in self._keys)
+            return [p for f in fields for p in self._paths.get((f, getattr(track, f, "")), [])]
+
+    def is_downloaded(self, track) -> bool:
+        """Avval yuklangan va fayli hozir joyida (diskdan tekshiriladi - chizishda chaqirilmasin)."""
+        return any(self._probe(p) >= 0 for p in self._find(track, "video_id", "key"))
+
+    def file_state(self, track) -> str:
+        """Ro'yxat belgisi uchun, diskka tegmaydi: "" (yuklanmagan) | "ok" | "missing" (fayli yo'q).
+        Havoladan yuklangan video (base) biror formatda bo'lsa ham "ok"."""
+        paths = self._find(track, "video_id", "key", "base")
+        if not paths:
+            return ""
+        return "ok" if any(self.size(p) >= 0 for p in paths) else "missing"
+
+    def size(self, path: str) -> int:
+        """Oxirgi tekshiruvdagi hajm (yo'q fayl - -1, hali tekshirilmagan - 0)."""
+        return self._files.get(path, 0)
+
+    def scan(self) -> bool:
+        """Hamma yozuvlar fayllarini tekshiradi (fon oqimida chaqiriladi). Qaytaradi: biror narsa o'zgardimi."""
+        with self._lock:
+            paths = {x.get("path") or "" for x in self.items}
+        changed = False
+        for p in paths:         # natija darhol yoziladi: shu payt add() yozgan yangi holat eskisi bilan almashmasin
+            n = self._probe(p)
+            changed |= self.size(p) != n
+            self._files[p] = n
+        return changed
 
     def add(self, track, path: str):
+        self._files[path] = self._probe(path)
         with self._lock:
             self.items = [x for x in self.items if x["video_id"] != track.video_id]
             self.items.append({
@@ -57,11 +102,6 @@ class History:
             })
             self._reindex()
             self.save()
-
-    def has_base(self, base: str) -> bool:
-        """Video biror formatda yuklanganmi (ro'yxatda belgi uchun)."""
-        with self._lock:
-            return bool(base) and base in self._bases
 
     def recent(self, n: int = 300) -> list[dict]:
         with self._lock:

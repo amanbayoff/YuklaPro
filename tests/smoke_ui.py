@@ -207,49 +207,112 @@ shot("02_home_ru_top10")
 # ---------------- Top 100 va trenddagi qo'shiqlar (1.6.0)
 check(sorted(b.property("n") for b in win.home.tgroup.buttons()) == [0, 10, 50, 100],
       "Bosh sahifa: Top 10 / 50 / 100 va 'Trenddagi' tugmalari")
+check(not win.home.btn_refresh.isVisible(), "Top rejimida trendni yangilash tugmasi yo'q")
 t_trend = [b for b in win.home.tgroup.buttons() if b.property("n") == 0][0]
 t_trend.click()
-wait(lambda: len(win.home.panel.model.rows) >= 40, name="trend")
-check(len(win.home.panel.model.rows) == 40 and "trend" in win.home.src.text().lower()
-      and win.home.h1.text().startswith(_t0("trend_songs")), "Trenddagi qo'shiqlar: 40 ta (RU, explore)")
+_m = win.home.panel.model
+wait(lambda: _m.rows, name="trend")
+check(len(_m.rows) == _m.rowCount() == 20 and "Trending 20 Russia" in win.home.src.text()
+      and win.home.h1.text().startswith(_t0("trend_songs")), "Trenddagi qo'shiqlar: 20 ta (RU, rasmiy playlist)")
 check(ctx.settings.get("home_top") == 0, "Trenddagi: tanlov saqlanadi")
 shot("02b_home_trend")
-# "Ko'proq ko'rsatish": faqat trendda, ro'yxat oxirida; har bosishda +20, dublikatsiz
-from PySide6.QtTest import QTest as _QT  # noqa: E402
-from PySide6.QtCore import QPoint as _QP  # noqa: E402
-_m = win.home.panel.model
-_v = win.home.panel.view
-check(_m.footer == "more" and _m.rowCount() == len(_m.rows) + 1, "Trend: ro'yxat oxirida 'Ko'proq ko'rsatish'")
-for _k in range(3):
-    _n0 = len(_m.rows)
-    _v.scrollToBottom()
-    pump(50)
-    _fi = _m.index(len(_m.rows))
-    _fr = win.home.panel.delegate.footer_rect(_v.visualRect(_fi))
-    _QT.mouseClick(_v.viewport(), Qt.MouseButton.LeftButton, pos=_fr.center())
-    pump(30)
-    if _k == 0:
-        check(_m.footer == "loading", "Trend: bosilganda yuklanish holati")
-    wait(lambda: len(_m.rows) >= _n0 + 20 and _m.footer == "more", 10, "trend more")
-    _ids = [x.video_id for x in _m.rows]
-    check(len(_m.rows) == _n0 + 20 and len(set(_ids)) == len(_ids) and _m.rowCount() == len(_m.rows) + 1,
-          f"Trend: 'Ko'proq' +20 qo'shiq, dublikatsiz, tugma yana oxirida ({len(_m.rows)})")
-shot("02c_home_trend_more")
-_FY = __import__("fake_ytm").FakeYTMusic
-_FY.fail = RuntimeError("timeout")
-_n0 = len(_m.rows)
-ctx.ytm._more.clear()
-win.home.more()
-wait(lambda: _m.footer != "loading", 10, "trend more err")
-check(_m.footer == "error" and len(_m.rows) == _n0, "Trend: 'Ko'proq' xatosi ko'rsatiladi, tugma qoladi")
-_FY.fail = None
-win.home.more()
-wait(lambda: _m.footer == "more" and len(_m.rows) > _n0, 10, "trend more retry")
-check(len(_m.rows) > _n0, "Trend: xatodan keyin qayta bosish ishlaydi")
+# 🔄: keshni chetlab yangilaydi, xatoda eski ro'yxat qoladi (2.0.0)
+import app.ytm as _ytm  # noqa: E402
+_yt0, _ap0, _n = ctx.ytm._trending_youtube, _ytm._apple_chart, []
+
+
+def _yt(country):
+    _n.append(country)
+    res = _yt0(country)
+    res["tracks"].reverse()
+    return res
+
+
+ctx.ytm._trending_youtube = _yt
+_first = _m.rows[0].video_id
+check(win.home.btn_refresh.isVisible(), "Trend: yangilash tugmasi bor")
+win.home.btn_refresh.click()
+check(len(_m.rows) == 20 and not win.home.btn_refresh.isEnabled(), "Trend: yangilanayotganda eski ro'yxat turadi")
+wait(lambda: win.home.btn_refresh.isEnabled(), name="trend refresh")
+check(_n == ["RU"] and _m.rows[-1].video_id == _first, "Trend: kesh chetlab yangilandi")
+
+
+def _down(country):
+    raise RuntimeError("timeout")
+
+
+ctx.ytm._trending_youtube = _ytm._apple_chart = _down
+win.home.btn_refresh.click()
+wait(lambda: win.home.btn_refresh.isEnabled(), name="trend refresh err")
+check(len(_m.rows) == 20 and not win.home.status.isVisible() and win.toast_w.isVisible(),
+      "Trend: yangilash xatosida ro'yxat qoladi, xabar chiqadi")
+ctx.ytm._trending_youtube, _ytm._apple_chart = _yt0, _ap0
+
+# ---------------- O'chirilgan fayllar: qayta yuklash, savol, tarix (2.0.0)
+import ui.main_window as _mw  # noqa: E402
+from app import media as _me  # noqa: E402
+_asks, _ans, _ask0 = [], [False], _mw.ask
+_mw.ask = lambda *a: (_asks.append(a[2]), _ans[0])[1]
+
+
+def _dl(tracks, zip_=False):
+    n = len(ctx.manager.batches)
+    win.download(tracks, "T", zip_, False, False)
+    if len(ctx.manager.batches) == n:
+        return None
+    bb = ctx.manager.batches[-1]
+    wait(lambda: bb.finished, 10, "fayl partiyasi")
+    pump(100)
+    return bb
+
+
+_tr = _m.rows[0]
+_b = _dl([_tr])
+_p = _b.items[0].path
+check(win.file_state(_tr) == "ok" and not _asks, "Fayl: yangi qo'shiq savolsiz yuklanadi")
+check(_dl([_tr]) is None and _asks == [_t0("redownload_q")], "Fayl bor: so'raydi, Yo'q - yuklanmaydi")
+_ans[0] = True
+_b = _dl([_tr])
+check(_b.force and _b.items[0].status == "done", "Fayl bor: Ha - majburan qayta yuklanadi")
+os.remove(_p)
+win.check_files()
+wait(lambda: win.file_state(_tr) == "missing", 5, "missing")
+shot("02c_home_missing")
+win.show_page(3)
+win.downloads._tab(1)
+pump(100)
+check(win.downloads.hist.topLevelItem(0).text(2) == _t0("file_missing_short"), "Tarix: o'chirilgan fayl belgilanadi")
+shot("02d_history_missing")
+win.downloads._tab(0)
+win.show_page(0)
+_asks.clear()
+_b = _dl([_tr])
+check(not _asks and _b.items[0].status == "done" and os.path.exists(_p) and win.file_state(_tr) == "ok",
+      "O'chirilgan fayl savolsiz qayta yuklanadi")
+_b = _dl(_m.rows[:3])
+check([i.status for i in _b.items] == ["skip", "done", "done"] and not _asks, "Ko'p tanlov: so'ramaydi, borini o'tkazadi")
+_b = _dl(_m.rows[3:6], True)
+check(all(r["path"] == _b.zip_path for r in ctx.history.recent(3)) and _b.zip_path.endswith(".zip")
+      and win.file_state(_m.rows[3]) == "ok", "ZIP: tarixda tayyor arxiv yo'li")
+os.remove(_b.zip_path)
+_b = _dl(_m.rows[3:6])
+check(all(i.status == "done" for i in _b.items), "ZIP o'chirilgan: qayta yuklanadi")
+_base = _me.Media(video_id="youtube:q", title="V", base="youtube:q", url="u", extractor="youtube")
+_md = _me.with_opts(_base, {"mode": "audio"})
+_b = _dl([_md])
+_asks.clear()
+_ans[0] = False
+check(win.file_state(_base) == "ok" and _dl([_md]) is None and len(_asks) == 1, "Havoladan yuklangan: fayl bor - so'raydi")
+os.remove(_b.items[0].path)
+win.check_files()
+wait(lambda: win.file_state(_base) == "missing", 5, "media missing")
+check(_dl([_md]).items[0].status == "done", "Havoladan yuklangan: o'chirilgani qayta yuklanadi")
+_mw.ask = _ask0
+win.downloads._clear_finished()
+ctx.history.clear()
 [b for b in win.home.tgroup.buttons() if b.property("n") == 100][0].click()
 wait(lambda: "Top 100" in win.home.h1.text() and win.home.panel.model.rows, name="top100")
 check("Top 100" in win.home.h1.text() and len(win.home.panel.model.rows) <= 100, "Top 100 tugmasi ishlaydi")
-check(_m.footer == "" and _m.rowCount() == len(_m.rows), "Top 100: 'Ko'proq ko'rsatish' yo'q")
 t10.click()
 wait(lambda: 0 < len(win.home.panel.model.rows) <= 10, name="top10 again")
 check(win.btn_report.isVisible() and win.btn_quit.isVisible(), "Yuqori panel: 'Muammo haqida xabar' va 'Chiqish'")

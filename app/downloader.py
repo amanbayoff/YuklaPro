@@ -1089,8 +1089,9 @@ class DownloadManager(QObject):
                     it.meter.speed = 0.0
                     it.status = ST_DONE
                     it.message = "" if fresh else t("st_exists")
-                    self.history.add(it.track, path if not b.zip else b.out_dir)
-                    self.history_changed.emit()
+                    if not b.zip:          # ZIP bo'lsa - arxiv tayyor bo'lgach
+                        self.history.add(it.track, path)
+                        self.history_changed.emit()
                 except Cancelled:
                     stopped = True
                 except Exception as e:
@@ -1177,6 +1178,8 @@ class DownloadManager(QObject):
                 for it in b.items:
                     if it.path in fset:
                         it.path = b.zip_path
+                        self.history.add(it.track, b.zip_path)
+                self.history_changed.emit()
                 for f in files:
                     try:
                         os.remove(f)

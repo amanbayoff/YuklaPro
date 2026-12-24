@@ -52,6 +52,9 @@ class FakeYTMusic:
             v["resultType"] = "video"
             v["thumbnails"] = [{"url": "https://i.ytimg.com/vi/v1/hqdefault.jpg", "width": 480, "height": 360}]
             return [v]
+        if query.startswith("Trending 20 ") and filter == "featured_playlists":
+            return [{"browseId": "VLPLFgquLnLold", "title": query}, {"browseId": "VLOLAK5uy_mix", "title": query + " Mix"},
+                    {"browseId": "VLOLAK5uy_" + query[12:], "title": query}]
         if filter in ("featured_playlists", "community_playlists"):
             return [{"browseId": "VLPLfallback", "title": f"Top 50 {query}", "resultType": "playlist"}]
         return []
@@ -87,9 +90,9 @@ class FakeYTMusic:
             return {"title": "Top 50", "tracks": [song(f"c{i}", tt, a, f"UC{i}", views=v,
                                                      vtype="MUSIC_VIDEO_TYPE_OMV")
                                                 for i, (tt, a, v) in enumerate(CHART_TRACKS * 5)][:limit or 100]}
-        if pid.startswith("OLAKtrend"):
-            return {"title": "Trending " + pid[9:], "tracks": [song(f"t{i}", f"Trend qo'shiq {i}", f"Ijrochi {i}",
-                                                                   f"UCt{i}") for i in range(30)]}
+        if pid in ("OLAK5uy_Russia", "OLAK5uy_Kazakhstan"):
+            return {"title": "Trending 20", "tracks": [song(f"t{i}", f"Trend qo'shiq {i}", f"Ijrochi {i}",
+                                                           f"UCt{i}") for i in range(20)]}
         return {"tracks": []}
 
     def get_artist_albums(self, cid, params, limit=100):
@@ -118,33 +121,13 @@ class FakeYTMusic:
                 "type": "Album" if bid.startswith("MPREalb") else "Single", "year": "2020",
                 "thumbnails": th(f"https://lh3.googleusercontent.com/{bid}"), "tracks": tr}
 
-    location = ""
-
-    def set_location(self, country):
-        """ytmusicapi: YTMusic(location=...) - UZ qo'llab-quvvatlanmaydi."""
-        if country not in ("KZ", "RU"):
-            raise Exception("Location not supported")
-        self.location = country
-
-    def get_explore(self):
-        self._d()
-        if not self.location:
-            return {}
-        return {"trending": {"playlist": "VLOLAKtrend" + self.location,
-                             "items": [song(f"ti{i}", f"Trend item {i}") for i in range(5)]},
-                "new_videos": [song(f"nv{i}", f"Yangi klip {i}", vtype="MUSIC_VIDEO_TYPE_OMV") for i in range(10)]}
-
-    def get_watch_playlist(self, videoId=None, radio=False, limit=25, **kw):
-        """Radio: o'xshash qo'shiqlar (har urug' uchun har xil - cheksiz manba)."""
-        self._d()
-        return {"tracks": [song(f"r{videoId}_{i}"[:30], f"Radio {videoId} {i}", f"Radio ijrochi {videoId} {i}",
-                                f"UCr{i}") for i in range(min(limit, 25))]}
-
     def get_charts(self, country="ZZ"):
         self._d()
         if country == "RU":
             return {"countries": {"selected": {"text": "Russia"}, "options": ["RU", "ZZ", "US"]},
-                    "videos": [{"title": "Top Music Videos Russia", "playlistId": "PLchartRU"}],
+                    "videos": [{"title": "Trending 20 Russia", "playlistId": "OLAK5uy_Russia"},
+                               {"title": "Daily Top Music Videos - Russia", "playlistId": "PLdaily"},
+                               {"title": "Top 100 Music Videos Russia", "playlistId": "PLchartRU"}],
                     "artists": [{"title": f"Artist {i}", "browseId": f"UCa{i}", "subscribers": f"{i}M",
                                  "thumbnails": th(f"https://lh3.googleusercontent.com/ca{i}")} for i in range(10)]}
         # UZ/KZ: chart yo'q -> global qaytadi
