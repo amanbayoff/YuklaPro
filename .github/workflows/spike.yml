@@ -2,11 +2,11 @@ name: Spike
 on:
   push:
     branches: ["claude/loving-wright-12s9w0"]
-    paths: ["tools/spike_stream.py", ".github/workflows/spike.yml"]
+    paths: ["tools/spike_*.py", ".github/workflows/spike.yml"]
 jobs:
-  spike:
+  gui:
     runs-on: windows-latest
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -16,7 +16,10 @@ jobs:
         env: {GH_TOKEN: "${{ github.token }}"}
         run: gh release download deps -p bin.zip -D . ; Expand-Archive -Force bin.zip bin
       - uses: LABSN/sound-ci-helpers@v1
-      - run: python -X utf8 tools/spike_stream.py
+      - run: python -X utf8 tools/spike_gui.py
       - if: always()
         shell: pwsh
         run: Get-ChildItem -Recurse $env:APPDATA\YuklaPro -Filter *.log -ErrorAction SilentlyContinue | Get-Content -Tail 40
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: shots, path: shots}
