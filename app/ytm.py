@@ -8,7 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from .errors import UserError
 from .i18n import t
-from .models import Track, dedupe, track_from_item
+from .models import Track, dedupe, title_key, track_from_item
 from .textutil import cyr_to_lat, has_cyrillic, has_latin, lat_to_cyr, track_key
 from .textutil import _norm_simple as norm
 
@@ -203,7 +203,9 @@ class YTM:
                 "type": alb.get("type") or ("Single" if kind == "singles" else "Album"),
                 "thumb": th[-1]["url"] if th else "",
             })
+            start = len(tracks)
             add(alb.get("tracks"), "single" if kind == "singles" else "album", album=album_meta)
+            info["albums"][-1]["tracks"] = tracks[start:]
 
         # 3) Videolar (ko'p o'zbek artistlari qo'shiqni faqat klip qilib chiqaradi)
         vids = art.get("videos") or {}
@@ -230,6 +232,10 @@ class YTM:
 
         tracks = [tr for tr in tracks if belongs(tr)]
         info["tracks"] = dedupe(tracks, title_only=True)
+        # albom ro'yxati to'liq: qo'shig'i umumiy ro'yxatda boshqa albomdan olingan bo'lsa, o'sha yozuv ko'rsatiladi
+        kept = {title_key(tr): tr for tr in info["tracks"]}
+        for a in info["albums"]:
+            a["tracks"] = list({title_key(tr): kept.get(title_key(tr), tr) for tr in a["tracks"]}.values())
         info["raw_count"] = len(tracks)
         return info
 

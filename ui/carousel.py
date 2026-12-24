@@ -172,7 +172,8 @@ class Carousel(QWidget):
 
     def _step(self, direction: int):
         sb = self.scroll.horizontalScrollBar()
-        target = max(0, min(sb.maximum(), (self.anim.endValue() if self.anim.state() else sb.value())
+        running = self.anim.state() == QPropertyAnimation.State.Running
+        target = max(0, min(sb.maximum(), (self.anim.endValue() if running else sb.value())
                             + direction * int(self.scroll.viewport().width() * 0.8)))
         self.anim.stop()
         self.anim.setStartValue(sb.value())
@@ -187,4 +188,7 @@ class Carousel(QWidget):
             b.setEnabled(on)
 
     def wheelEvent(self, e):
-        e.ignore()
+        """G'ildirak qatorni suradi (sahifaning o'zi aylanmaydi, shuning uchun hech narsaga xalaqit bermaydi)."""
+        sb = self.scroll.horizontalScrollBar()
+        self.anim.stop()
+        sb.setValue(sb.value() - (e.angleDelta().x() or e.angleDelta().y()))

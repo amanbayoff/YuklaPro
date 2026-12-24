@@ -462,14 +462,14 @@ def process_media(m: Media, dest_dir: str, *, kbps: int = 320, number: int | Non
         ext = os.path.splitext(src)[1].lower() or ".bin"
         name = make_filename(artist, title, number, width=width, max_len=fit_name(dest_dir, max_len),
                              translit=translit, ext=ext)
-        final = claim_path(os.path.join(dest_dir, name), m.key)
+        final = claim_path(os.path.join(dest_dir, name), m.key, m.video_id)
         from .downloader import resolve_existing
         final, skip = resolve_existing(final, force, "rename")
         if skip:
             p(1.0)
             ok = True
             return final, False
-        place(src, claim_path(final, m.key))
+        place(src, claim_path(final, m.key, m.video_id))
         p(1.0)
         ok = True
         return final, True

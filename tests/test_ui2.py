@@ -52,6 +52,15 @@ def test_theme_contrast_wcag_aa():
     assert not low
 
 
+def test_views_text_is_translated():
+    from app.i18n import t
+    from ui.track_list import views_text
+    for v in ("470M", "470M plays", "470M views"):
+        assert views_text(v) == f"470M {t('views')}"
+    assert views_text("1,234 views") == f"1,234 {t('views')}"
+    assert views_text("12 mln ko'rish") == "12 mln ko'rish"
+
+
 def test_row_title_drops_repeated_artist():
     from app.models import Track
     from ui.track_list import row_title

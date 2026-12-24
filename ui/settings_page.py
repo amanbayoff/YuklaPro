@@ -15,6 +15,7 @@ from app import updater
 from .async_util import run_async
 from .pages import ScrollPage
 from .scale import px
+from .track_list import ActionBar, TrackPanel
 from .widgets import CheckBox, CurrentStack, ElideLabel, button, hsep, label, set_state
 
 # Sozlamalar bo'limlari: chapda ro'yxat, o'ngda tanlangan bo'lim (sig'masa o'z ichida aylanadi)
@@ -221,7 +222,7 @@ class SettingsPage(ScrollPage):
                           ("translit_filenames", t("s_translit"))):
             cb = CheckBox(text)
             cb.setChecked(bool(s.get(key)))
-            cb.toggled.connect(lambda on, k=key: s.set(k, bool(on)))
+            cb.toggled.connect(lambda on, k=key: self._default_changed(k, bool(on)))
             defaults.addWidget(cb)
         form.addRow(t("s_defaults"), defaults)
 
@@ -576,6 +577,15 @@ class SettingsPage(ScrollPage):
         self._login_source_changed()
         self.check_cookies()
         return True
+
+    def _default_changed(self, key: str, on: bool):
+        """Standart holat ochiq sahifalardagi shu katakka ham darhol o'tadi."""
+        self.ctx.settings.set(key, on)
+        name = {"zip_default": "cb_zip", "numbering_default": "cb_num", "hide_versions_default": "cb_hide"}.get(key)
+        for w in self.window().findChildren(ActionBar) + self.window().findChildren(TrackPanel):
+            cb = getattr(w, name or "", None)
+            if cb is not None and not cb.isHidden():        # yashirin - bu sahifada filtr yo'q
+                cb.setChecked(on)
 
     def _cookie_hint(self):
         from app.cookies import CHROMIUM

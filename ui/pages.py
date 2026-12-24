@@ -416,10 +416,13 @@ class ArtistPage(ScrollPage):
 
     def _album_clicked(self, d):
         bid = d.get("browseId", "")
-        self._set_album("" if self.panel.model.album_filter == bid else bid, d.get("title", ""))
+        if self.panel.model.album_filter == bid:
+            self._set_album("")
+        else:
+            self._set_album(bid, d.get("title", ""), d.get("tracks") or [])
 
-    def _set_album(self, bid: str, title: str = ""):
-        self.panel.model.set_album_filter(bid)
+    def _set_album(self, bid: str, title: str = "", tracks: list = ()):
+        self.panel.model.set_album_filter(bid, tracks)
         self.albums.set_selected(bid)
         self.btn_alb_clear.setVisible(bool(bid))
         if bid:

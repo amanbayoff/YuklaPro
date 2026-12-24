@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 
 from PySide6.QtCore import QObject, Signal
 
-from .errors import UserError, friendly, is_network, is_outdated, is_throttle, needs_login
+from .errors import UserError, friendly, is_network, is_outdated, is_throttle, login_site, needs_login
 from .i18n import t
 from .models import (ST_CANCEL, ST_DONE, ST_ERR, ST_FINAL, ST_NET, ST_PAUSE, ST_PENDING, ST_RUN, ST_SKIP,
                      ST_WAIT, Track)
@@ -101,15 +101,25 @@ def resolve_existing(final: str, force: bool, default: str) -> tuple[str, bool]:
 
 
 _claims: dict[str, str] = {}      # shu seansda egallangan yo'l -> qo'shiq kaliti
+HISTORY = None                    # oldingi seanslarda yozilgan fayllar egasi (main.py o'rnatadi)
 
 
-def claim_path(final: str, key: str) -> str:
+def _owner(path: str, key: str, video_id: str) -> str:
+    """Diskda turgan faylni tarix bo'yicha qaysi qo'shiq egallagan (noma'lum yoki fayl yo'q - so'rayotganining o'zi)."""
+    rec = HISTORY.owner(path) if HISTORY is not None else None
+    if not rec or rec["video_id"] == video_id or not os.path.exists(path):
+        return key
+    return rec.get("key") or key
+
+
+def claim_path(final: str, key: str, video_id: str = "") -> str:
     """Nomi bir xil, lekin boshqa qo'shiqlar (parallel yoki ketma-ket) bir-birining ustiga yozilmasin yoki "bor" deb
     o'tkazilmasin: ikkinchisiga "nom (2)" beriladi. O'sha qo'shiqning o'zi doim o'z nomini oladi."""
     base, ext = os.path.splitext(final)
     for i in itertools.count(1):
         cand = final if i == 1 else f"{base} ({i}){ext}"
-        if _claims.setdefault(os.path.normcase(cand), key) == key:      # setdefault atomik
+        k = os.path.normcase(cand)
+        if (_claims.get(k) or _claims.setdefault(k, _owner(cand, key, video_id))) == key:      # setdefault atomik
             return cand
 
 
@@ -495,14 +505,14 @@ def process_track(track: Track, dest_dir: str, *, kbps: int = 320, number: int |
         artist, title = cyr_to_lat(artist), cyr_to_lat(title)
     fname = make_filename(artist, title, number, width=width, max_len=fit_name(dest_dir, max_len), translit=translit)
     os.makedirs(dest_dir, exist_ok=True)
-    final = claim_path(os.path.join(dest_dir, fname), track.key)
+    final = claim_path(os.path.join(dest_dir, fname), track.key, track.video_id)
     if os.path.isfile(final) and os.path.getsize(final) <= 10_000:
         pass  # chala/buzuq qoldiq: ustiga yoziladi
     else:
         final, skip = resolve_existing(final, force, "skip")
         if skip:
             return final, False
-        final = claim_path(final, track.key)
+        final = claim_path(final, track.key, track.video_id)
 
     own = workdir is None
     work = workdir or os.path.join(cache_dir(), "work", f"{track.video_id}-{uuid.uuid4().hex[:6]}")
@@ -1252,7 +1262,7 @@ class DownloadManager(QObject):
                     if is_outdated(err) and not outdated_sent[0]:
                         outdated_sent[0] = True
                         self.ytdlp_outdated.emit(it.message)
-                    elif needs_login(err) and not login_sent[0]:
+                    elif needs_login(err) and not login_site(err) and not login_sent[0]:
                         login_sent[0] = True
                         self.login_needed.emit(it.track.title or "")
                     log_error(it.track.video_id, err)

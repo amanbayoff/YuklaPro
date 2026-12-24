@@ -18,8 +18,9 @@ os.environ.update(QT_QPA_PLATFORM=os.environ.get("QT_QPA_PLATFORM", "offscreen")
 SHOTS = sys.argv[1] if len(sys.argv) > 1 else os.path.join(TMP, "shots")
 os.makedirs(SHOTS, exist_ok=True)
 
-from PySide6.QtCore import QObject, Qt, Signal  # noqa: E402
+from PySide6.QtCore import QObject, QPoint, QPointF, Qt, Signal  # noqa: E402
 from PySide6.QtGui import QColor, QPainter, QPixmap  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from app.config import Settings  # noqa: E402
@@ -361,7 +362,26 @@ check(all(not t.version for t in ap.model.rows) and len(ap.model.rows) < n_all, 
 ap.cb_hide.setChecked(False)
 win.artist._album_clicked(win.artist.albums.cards[0].data)
 pump()
-check(all(t.album_id == "MPREalb1" for t in ap.model.rows) and ap.model.rows, "Albom bo'yicha filtr")
+check([t.title for t in ap.model.rows] == ["Bojalar", "Ota", "Ona", "Yor-yor"], "Albom to'liq, o'z tartibida")
+check(all(any(t is x for x in ap.model.all) for t in ap.model.rows), "Albom: qatorlar umumiy ro'yxatdagilarning o'zi")
+_car = win.artist.albums
+check(all(c.data["tracks"] for c in _car.cards), "Hech bir albom bo'sh ochilmaydi")
+_sb = _car.scroll.horizontalScrollBar()
+check(_sb.maximum() > 0 and _car.btn_r.isEnabled() and not _car.btn_l.isEnabled(), "Albomlar qatori: o'ngga surish mumkin")
+_car.btn_r.click()
+_car.btn_r.click()          # animatsiya tugamasdan ikkinchi bosish
+wait(lambda: _car.anim.state() == _car.anim.State.Stopped, 5, "karusel")
+check(_sb.value() == min(_sb.maximum(), 2 * int(_car.scroll.viewport().width() * 0.8)), "‹ › tugmalari qatorni suradi")
+_car.btn_l.click()
+wait(lambda: _car.anim.state() == _car.anim.State.Stopped, 5, "karusel chapga")
+_v0 = _sb.value()
+_wp = QPointF(_car.scroll.viewport().mapTo(win, _car.scroll.viewport().rect().center()))
+for _dy in (-120, 120):
+    QTest.wheelEvent(win.windowHandle(), _wp, QPoint(0, _dy))      # oyna orqali: kartadan qatorgacha o'zi ko'tariladi
+    pump()
+    if _dy < 0:
+        check(_sb.value() == min(_sb.maximum(), _v0 + 120) > _v0, "Sichqoncha g'ildiragi albomlar qatorini suradi")
+check(_sb.value() == min(_sb.maximum(), _v0 + 120) - 120, "G'ildirak orqaga ham suradi")
 win.artist._set_album("")
 pump()
 ap.model.toggle(0)
@@ -1522,9 +1542,27 @@ ctx.settings.set("hide_versions_default", True)
 from ui.links_page import LinksPage as _LPg  # noqa: E402
 _lp2 = _LPg(win)
 _lp2.panel.set_tracks([_LPmedia.media_from_info({"id": "q", "title": "Song (Remix)", "channel": "K", "ie_key": "Youtube", "url": "u"})])
+check(_lp2.panel.info.text() == "1 ta fayl", "Havolalar: 'ta qo'shiq' emas, 'ta fayl'")
 check(len(_lp2.panel.model.rows) == 1, "Havolalar: remiks yashirin filtr sababli yo'qolib qolmaydi")
+_offers = []
+_lp2.ctx = _NS(offer_login=_offers.append)
+for _site in ("Instagram", "youtube"):
+    _lp2._errors, _lp2._results = [], {}
+    _lp2._one_failed(_lp2._req, "https://x.example/" + _site, RuntimeError(f"ERROR: [{_site}] a: login required"))
+    check(("YouTube" in _lp2._errors[0]) == (_site == "youtube") == bool(_offers), f"Kirish taklifi faqat YouTube uchun ({_site})")
 ctx.settings.set("hide_versions_default", False)
 _lp2.deleteLater()
+
+# "Standart holatlar" ochiq sahifalarga ham darhol o'tadi (filtrsiz "Havoladan yuklash" dan tashqari)
+from ui.widgets import CheckBox as _CB  # noqa: E402
+for _key, _get in (("make_zip", lambda pg: pg.actions.cb_zip), ("numbering", lambda pg: pg.actions.cb_num),
+                   ("hide_versions", lambda pg: pg.panel.cb_hide)):
+    _cb = next(c for c in win.settings_page.findChildren(_CB) if c.accessibleName() == t(_key))
+    _was = _cb.isChecked()
+    for _on in (not _was, _was):
+        _cb.setChecked(_on)
+        check(all(_get(pg).isChecked() == _on for pg in (win.home, win.search_page, win.artist)), f"Standart holat darhol: {t(_key)}")
+        check(not _lp.panel.cb_hide.isChecked(), "Standart holat: havolalarda yashirin filtr yoqilmaydi")
 
 # qidiruv va davlat xatosi: eski natijalar yangi nom ostida qolmaydi
 _sp = win.search_page

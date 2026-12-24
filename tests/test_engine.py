@@ -31,6 +31,7 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.setenv("APPDATA", str(tmp_path / "roaming"))
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
     monkeypatch.setattr(D, "_claims", {})
+    monkeypatch.setattr(D, "HISTORY", None)
     monkeypatch.setattr(media, "_analyzed", {})
 
 
@@ -283,6 +284,48 @@ def test_same_named_songs_are_both_saved(tmp_path, monkeypatch):
     for i in b.items:
         with open(i.path, "rb") as f:
             assert f.read(4) == i.track.video_id.encode()
+
+
+def test_same_name_after_reopening(tmp_path, monkeypatch):
+    """Oldingi seansda yozilgan boshqa qo'shiq fayli bosilmaydi ham, "bor" deb o'tkazilmaydi ham."""
+    f, f2 = str(tmp_path / "A - S.mp3"), str(tmp_path / "A - S (2).mp3")
+    h = History(str(tmp_path / "h.json"))
+    one, two = (Track(video_id=v, title="S", artists=["A"]) for v in ("v1", "v2"))
+    two.key = "k2"
+    for tr, p in ((one, f), (two, f2)):
+        with open(p, "wb") as fh:
+            fh.write(b"x")
+        h.add(tr, p)
+    monkeypatch.setattr(D, "HISTORY", History(h.path))
+    assert D.claim_path(f, "k2", "v2") == f2 and D.claim_path(f, "k3", "v3").endswith("(3).mp3")
+    assert D.claim_path(f, one.key, "v1") == f
+    monkeypatch.setattr(D, "_claims", {})
+    assert D.claim_path(f, "yangi versiyada boshqacha kalit", "v1") == f       # o'sha video - o'sha fayl
+    monkeypatch.setattr(D, "_claims", {})
+    os.remove(f)                                                              # fayli o'chirilgan nom bo'sh
+    assert D.claim_path(f, "k3", "v3") == f
+
+
+def test_video_redownload_after_reopening_keeps_other_video(tmp_path, monkeypatch):
+    def fetch(ydl, m, cancel):
+        with open(ydl.params["outtmpl"]["default"].replace("%(ext)s", "mp4"), "wb") as fh:
+            fh.write(m.base.encode())
+
+    def save(m, force=False):
+        path = media.process_media(m, str(tmp_path / "out"), force=force)[0]
+        h.add(m, path)
+        return path
+    monkeypatch.setattr(media, "_fetch", fetch)
+    h = History(str(tmp_path / "h.json"))
+    one, two = (media.with_opts(media.media_from_info({"id": v, "title": "Vlog", "channel": "K", "ie_key": "Youtube", "url": "u"}),
+                                {"mode": "video"}) for v in ("v1", "v2"))
+    p1, p2 = save(one), save(two)
+    assert p1 != p2
+    monkeypatch.setattr(D, "_claims", {})                 # dastur qayta ochildi
+    monkeypatch.setattr(D, "HISTORY", History(h.path))
+    assert save(two, force=True) == p2                    # "Qayta yuklansinmi?" -> "Ha"
+    with open(p1, "rb") as f1, open(p2, "rb") as f2:
+        assert (f1.read(), f2.read()) == (b"youtube:v1", b"youtube:v2")
 
 
 def test_place_leaves_nothing_behind_on_error(tmp_path, monkeypatch):

@@ -138,6 +138,11 @@ def track_from_item(d: dict, source: str = "", album: dict | None = None,
     )
 
 
+def title_key(t: Track) -> str:
+    """Kalitning artistsiz qismi: artist sahifasida hamkor artistlar farqi bo'lmasin."""
+    return t.key.split("|", 1)[-1]
+
+
 def dedupe(tracks: list[Track], title_only: bool = False) -> list[Track]:
     """Bir xil qo'shiqni bittaga qisqartiradi. Afzallik: audio (ATV) > albomli > video.
     Tartib birinchi uchragan joy bo'yicha saqlanadi."""
@@ -152,8 +157,7 @@ def dedupe(tracks: list[Track], title_only: bool = False) -> list[Track]:
         if t.video_id in seen_ids:
             continue
         seen_ids.add(t.video_id)
-        # artist sahifasida kalit faqat nom bo'yicha (hamkor artistlar farqi bo'lmasin)
-        k = t.key.split("|", 1)[1] if (title_only and "|" in t.key) else t.key
+        k = title_key(t) if title_only else t.key
         if k not in best:
             best[k] = t
             order.append(k)

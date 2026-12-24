@@ -426,3 +426,8 @@ pytest 171/6 skip, smoke 223/223. Qo'lda tekshirilmagan: haqiqiy music.youtube.c
       2-agent: chiqishda jarayon darhol tugaydi (fon so'rovlariga 1.5 s, ffmpeg/deno o'chiriladi); hisobot avval diskka
       yoziladi (yuborilayotganda yopilsa yo'qolmaydi); `--minimized` da media tugmalar; strelkadan keyin qo'shiq almashsa
       yangisi surilmaydi. Test: `tests/test_app.py`, smoke 281/281. Media tugmalar haqiqiy Windows'da qo'lda sinalmagan.
+- [x] Yakuniy tekshiruv (3-agent topganlari). ‹ › tugmalari (PySide6 enum doim rost) va g'ildirak; bir xil nomli fayl egasi qayta
+      ochilgach ham tarixdan bilinadi (`History.owner`, faqat yuklash oqimida so'raladi); boshqa sayt akkaunt so'rasa YouTube taklif
+      qilinmaydi; albom ro'yxati to'liq (dublikat filtri qo'shiqni boshqa albomga o'tkazib yuborardi: 94 albomdan 10 tasi bo'sh
+      edi); "Standart holatlar" darhol qo'llanadi; matnlar. Vaqtinchalik spike fayllari o'chirildi.
+      Test: `test_engine`, `test_resilience`, `test_ui2`, `test_app`, smoke.

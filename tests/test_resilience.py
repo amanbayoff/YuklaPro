@@ -180,12 +180,26 @@ def test_cookie_hint_does_not_ask_for_cookies(msg):
     "ERROR: [youtube] abc: Private video. Sign in if you've been granted access to this video." + HINT,
     "ERROR: [youtube] abc: Sign in to confirm your age. This video may be inappropriate for some users." + HINT,
     "ERROR: [youtube] abc: Join this channel to get access to members-only content like this video." + HINT,
-    "ERROR: [Instagram] xyz: Requested content is not available, rate-limit reached or login required",
 ])
 def test_login_errors_ask_for_cookies(msg):
-    from app.errors import needs_login
+    from app.errors import login_site, needs_login
     e = DownloadError(msg)
-    assert needs_login(e) and friendly(e) == t("err_login")
+    assert needs_login(e) and friendly(e) == t("err_login") and login_site(e) == ""
+
+
+def test_login_error_of_other_site_does_not_offer_youtube():
+    from app.errors import login_site, needs_login
+    for site in ("Instagram", "Instagram:story"):
+        e = DownloadError(f"ERROR: [{site}] xyz: Requested content is not available, rate-limit reached or login required" + HINT)
+        assert needs_login(e) and login_site(e) == "Instagram"
+        assert friendly(e) == t("err_login_site", site="Instagram") and "YouTube" not in friendly(e)
+
+
+def test_messages_point_to_real_cookie_setting():
+    from app.i18n import STRINGS as S
+    for key in ("err_cookies_read", "err_login_site"):
+        for lang in ("uz", "ru"):
+            assert S["s_cookies"][lang] in S[key][lang] and S["st_tab_account"][lang] in S[key][lang], (key, lang)
 
 
 def test_unknown_error_message_has_no_cookie_hint():

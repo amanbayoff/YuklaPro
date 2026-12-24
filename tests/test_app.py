@@ -51,6 +51,8 @@ state = {}
 @guard
 def step1():
     w = state['old'] = windows()[0]
+    from app import downloader
+    assert downloader.HISTORY is w.history
     w.player.current, w.player.queue = Track('v1', 'Q', ['A']), []
     w.player._dur = 200
     w.player.pos.setRange(0, 200)

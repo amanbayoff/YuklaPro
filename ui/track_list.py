@@ -1,6 +1,8 @@
 """Qo'shiqlar ro'yxati: model + delegate (tez chiziladi, yuzlab qatorda ham qotmaydi)."""
 from __future__ import annotations
 
+import re
+
 from PySide6.QtCore import (QAbstractListModel, QEvent, QModelIndex, QPoint, QRect, QRectF, QSize, Qt,
                             Signal)
 from PySide6.QtGui import QColor, QCursor, QFont, QFontMetrics, QGuiApplication, QPainter, QPen
@@ -48,6 +50,7 @@ class TrackModel(QAbstractListModel):
         self.rows: list[Track] = []
         self.hide_versions = False
         self.album_filter: str = ""
+        self.album_tracks: list[Track] = []
         self._index: dict[str, list[int]] = {}
         self._thumb_rows: dict[str, list[int]] = {}
         ImageLoader.instance().loaded.connect(self._img_loaded)
@@ -75,20 +78,18 @@ class TrackModel(QAbstractListModel):
         self.hide_versions = on
         self._refilter()
 
-    def set_album_filter(self, album_id: str):
-        self.album_filter = album_id
+    def set_album_filter(self, album_id: str, tracks: list[Track] = ()):
+        self.album_filter, self.album_tracks = album_id, list(tracks)
         self._refilter()
 
     def _refilter(self):
         self.beginResetModel()
-        rows = self.all
+        rows = self.album_tracks if self.album_filter else self.all
         if self.hide_versions:
             for tr in rows:
                 if tr.version:
                     tr.checked = False
             rows = [tr for tr in rows if not tr.version]
-        if self.album_filter:
-            rows = [tr for tr in rows if tr.album_id == self.album_filter]
         self.rows = rows
         self._index.clear()
         self._thumb_rows.clear()
@@ -131,6 +132,12 @@ class TrackModel(QAbstractListModel):
         for r in self._thumb_rows.get(url, []):
             idx = self.index(r)
             self.dataChanged.emit(idx, idx)
+
+
+def views_text(v: str) -> str:
+    """YouTube Music inglizcha "470M plays" yoki yalang'och "1.2M" beradi -> joriy tilda."""
+    m = re.fullmatch(r"([\d.,]+(?:\s*[KMB])?)\s*(plays?|views?)?", v.strip(), re.I)
+    return f"{m[1]} {t('views')}" if m else v
 
 
 class TrackDelegate(QStyledItemDelegate):
@@ -279,8 +286,7 @@ class TrackDelegate(QStyledItemDelegate):
 
         parts = [tr.artist_text]
         if tr.views:
-            v = tr.views
-            parts.append(v if any(ch.isalpha() and ch not in "KMBkmb" for ch in v) else f"{v} {t('views')}")
+            parts.append(views_text(tr.views))
         if tr.album and tr.album.lower() != tr.title.lower():
             parts.append(tr.album)
         p.setFont(self.f_sub)
@@ -440,6 +446,7 @@ class TrackPanel(QWidget):
     def __init__(self, ctx, settings, parent=None, show_filter: bool = True):
         super().__init__(parent)
         self.ctx = ctx
+        self.count_key = "songs_count" if show_filter else "files_count"     # "Havoladan yuklash": video, rasm ham
         self.model = TrackModel(self)
         self.view = TrackListView(self)
         self.delegate = TrackDelegate(self.view, ctx)
@@ -489,7 +496,7 @@ class TrackPanel(QWidget):
 
     def _update_info(self):
         n_all, n = len(self.model.all), len(self.model.rows)
-        txt = t("songs_count", n=n)
+        txt = t(self.count_key, n=n)
         if n != n_all:
             txt += f" / {n_all}"
         self.info.setText(txt)

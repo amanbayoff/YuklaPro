@@ -56,6 +56,12 @@ def needs_login(exc: BaseException) -> bool:
     return any(w in text for w in _LOGIN)
 
 
+def login_site(exc: BaseException) -> str:
+    """Xato YouTube'dan boshqa saytniki bo'lsa - sayt nomi (yt-dlp xabari: "[Instagram] ..."), aks holda ""."""
+    m = re.search(r"\[([a-z][a-z0-9_.]*)(:[^\]\s]*)?\]", error_text(exc))
+    return "" if not m or m[1].startswith("youtube") else m[1].capitalize()
+
+
 # YouTube "sekinlashtiring" deydi: kutib, kamroq parallel bilan qayta urinish kerak
 _THROTTLE = ("http error 429", "too many requests", "sign in to confirm", "not a bot")
 # yt-dlp eskirgan bo'lishi mumkin (YouTube o'zgargan): yangilashni taklif qilish kerak
@@ -131,7 +137,8 @@ def friendly(exc: BaseException) -> str:
     if "http error 429" in text or "too many requests" in text:
         return t("err_429")
     if needs_login(exc):
-        return t("err_login")
+        site = login_site(exc)
+        return t("err_login_site", site=site) if site else t("err_login")
     if "sign in to confirm" in text or "not a bot" in text:
         return t("err_bot")
     if "http error 403" in text:

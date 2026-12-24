@@ -85,6 +85,7 @@ def main() -> int:
     downloader.COOKIES_BROWSER = ctx.settings.get("cookies_browser")
     downloader.COOKIES_FILE = ctx.settings.get("cookies_file")
     downloader.ON_EXISTS = ctx.settings.get("on_exists")
+    downloader.HISTORY = ctx.history
     downloader.set_rate_limit(ctx.settings.get("rate_limit_kbs"), ctx.settings.get("parallel"))
     from app.queue_store import QueueStore, cleanup_partials
     ctx.manager = DownloadManager(ctx.settings, ctx.history, store=QueueStore())

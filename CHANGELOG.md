@@ -18,7 +18,8 @@ Format: `## <versiya> — <sana>`, ostida `### Yangi`, `### Tuzatildi`, `### O'z
 ### Yaxshilandi
 - **Dastur ancha kichraydi:** o'rnatuvchi va o'rnatilgan hajm qariyb ikki baravar kam.
 - **Ko'p qo'shiq yuklash tezroq:** bittasi MP3 ga aylanayotganda keyingisi allaqachon yuklanadi.
-- **Havolalar tahlili** boshqa sahifalarni kutdirmaydi, bir marta tahlil qilingan havola qayta tekshirilmaydi.
+- **Havolalar tahlili** boshqa sahifalarni deyarli kutdirmaydi, tahlil qilingan YouTube videosi yuklashda ikkinchi marta
+  tekshirilmaydi.
 
 ### Tuzatildi
 - **O'chirilgan qo'shiq "yuklab olindi" bo'lib qolardi va qayta yuklanmasdi.** Endi "avval yuklangan, fayl yo'q" deb
@@ -26,7 +27,10 @@ Format: `## <versiya> — <sana>`, ostida `### Yangi`, `### Tuzatildi`, `### O'z
 - Pleerda vaqt chizig'ini bosish qo'shiqni siljitmasdi.
 - ZIP yasalmay qolsa (masalan diskda joy tugasa), xabar chiqmasdi. Endi xabar chiqadi, "Qayta urinish" qo'shiqlarni qayta
   yuklamay faqat ZIP yasaydi.
-- Nomi bir xil chiqqan turli qo'shiqlar bir-birining o'rnini bosib ketardi.
+- Nomi bir xil chiqqan turli qo'shiqlar va videolar bir-birining o'rnini bosib ketardi (dastur qayta ochilgandan keyin ham).
+- Artistlar va albomlar qatoridagi ‹ › tugmalari ishlamasdi. Endi qatorni sichqoncha g'ildiragi bilan ham surish mumkin.
+- Artist sahifasida ba'zi albomlar bosilganda bo'sh yoki chala ochilardi.
+- Instagram kabi saytlar akkaunt so'raganda dastur YouTube hisobiga kirishni taklif qilardi.
 - To'xtatilgan qo'shiqni davom ettirganda boshqa yuklash tugashini kutib qolardi.
 - "Hammasi yuklangach o'chirish" hisobi paytida yangi yuklash qo'shilsa ham kompyuter o'chib qolardi.
 - Yosh cheklovi, diskda joy tugashi va VPN orqali ulanishda noto'g'ri xabarlar chiqardi.

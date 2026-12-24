@@ -35,6 +35,7 @@ class History:
 
     def _reindex(self):
         self._paths: dict[tuple, list[str]] = {}
+        self._owners = {os.path.normcase(x["path"]): x for x in self.items if x.get("path")}
         for x in self.items:
             for k in ("video_id", "key", "base"):
                 if x.get(k):
@@ -64,6 +65,11 @@ class History:
     def _find(self, track, *fields) -> list[str]:
         with self._lock:
             return [p for f in fields for p in self._paths.get((f, getattr(track, f, "")), [])]
+
+    def owner(self, path: str) -> dict | None:
+        """Shu yo'lga oxirgi yozilgan qo'shiq yozuvi (diskka tegmaydi)."""
+        with self._lock:
+            return self._owners.get(os.path.normcase(path))
 
     def is_downloaded(self, track) -> bool:
         """Avval yuklangan va fayli hozir joyida (diskdan tekshiriladi - chizishda chaqirilmasin)."""
