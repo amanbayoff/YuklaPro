@@ -13,10 +13,10 @@ from PySide6.QtWidgets import QHBoxLayout, QPushButton, QWidget
 from app.i18n import t
 
 from . import icons
+from .scale import px
 from .theme import C
 
 GRIP = 6  # chetdagi o'lcham o'zgartirish zonasi (px)
-CLOSE_HOVER = "#e81123"
 
 
 def frameless_flags() -> Qt.WindowType:
@@ -39,6 +39,10 @@ def start_move(w: QWidget) -> bool:
 
 class DragArea(QWidget):
     """Bo'sh joyidan oynani sudrab bo'ladigan panel (sarlavha o'rnida); ikki marta bosish - yoyish/tiklash."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
 
     def mousePressEvent(self, e):
         if e.button() == Qt.MouseButton.LeftButton and start_move(self):
@@ -107,9 +111,8 @@ class WindowButtons(QWidget):
         self.btn_close.clicked.connect(win.close)
 
     def apply_scale(self):
-        from .scale import px
         for b in (self.btn_mini, self.btn_min, self.btn_max, self.btn_close):
-            b.setFixedSize(px(46), px(34))
+            b.setFixedSize(px(46), px(33))
 
     def sync(self):
         maxed = self.win.isMaximized()

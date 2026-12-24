@@ -10,6 +10,7 @@ from app import report
 from app.i18n import language, t
 
 from .async_util import run_async
+from .scale import px
 from .widgets import button, label
 
 
@@ -45,11 +46,11 @@ class ReportDialog(QDialog):
         self.settings = settings
         self.toast = toast
         self.setWindowTitle(t("report_title"))
-        self.setMinimumWidth(520)
+        self.setMinimumWidth(px(520))
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(22, 20, 22, 18)
-        lay.setSpacing(10)
-        lay.addWidget(label(t("report_title"), "H3"))
+        lay.setContentsMargins(px(22), px(20), px(22), px(18))
+        lay.setSpacing(px(8))
+        lay.addWidget(label(t("report_title"), "H2"))
         lay.addWidget(label(t("report_hint"), "Muted", wrap=True))
         lay.addWidget(label(t("report_name")))
         self.name = QLineEdit()
@@ -61,7 +62,7 @@ class ReportDialog(QDialog):
         lay.addWidget(label(t("report_text")))
         self.text = QPlainTextEdit()
         self.text.setPlaceholderText(t("report_text_ph"))
-        self.text.setMinimumHeight(150)
+        self.text.setMinimumHeight(px(80))
         lay.addWidget(self.text, 1)
         # ixtiyoriy: rasmlar (skrinshot) va aloqa
         self.images: list[bytes] = []
@@ -96,6 +97,7 @@ class ReportDialog(QDialog):
         self.btn_log = button(t("report_send_log"), None, "folder")
         self.btn_log.setToolTip(t("report_send_log_tip"))
         self.btn_send = button(t("report_send"), "Primary", "report")
+        self.btn_send.setDefault(True)      # maydonda Enter - yuborish (aks holda birinchi tugma: rasm tanlash)
         row.addWidget(self.btn_cancel)
         row.addStretch(1)
         row.addWidget(self.btn_log)
@@ -108,6 +110,7 @@ class ReportDialog(QDialog):
         if not report.has_log():
             self.btn_log.setToolTip(t("log_empty"))
         self.result_state = ""
+        self.resize(px(540), px(600))
 
     def submit(self, with_log: bool):
         text = self.text.toPlainText().strip()

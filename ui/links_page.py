@@ -5,7 +5,7 @@ import datetime
 
 from PySide6.QtCore import QPoint, QRect, QSize, Qt
 from PySide6.QtGui import QGuiApplication, QKeySequence, QShortcut
-from PySide6.QtWidgets import QHBoxLayout, QLayout, QPlainTextEdit, QSizePolicy, QVBoxLayout
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLayout, QPlainTextEdit, QVBoxLayout
 
 from app import media
 from app.errors import friendly, needs_login
@@ -102,50 +102,49 @@ class MediaActionBar(ActionBar):
 
 
 class LinksPage(ScrollPage):
-    INPUT_H = 96
+    INPUT_H = 72
 
     def __init__(self, ctx, parent=None):
         super().__init__(ctx, with_actions=False, parent=parent)
-        self.actions = MediaActionBar(ctx.settings)
-        self.layout().addWidget(self.actions)
+        self._set_actions(MediaActionBar(ctx.settings))
         self._req = 0
         self._pending = 0
         self._total = 0
         self._errors: list[str] = []
         self.items: list = []
 
-        self.lay.addWidget(label(t("links_title"), "H1"))
-        self.sub = ElideLabel(t("links_sub"), "Muted")
-        self.lay.addWidget(self.sub)
-        flow = FlowLayout(spacing=8, single_line=True)
+        head = QVBoxLayout()
+        head.setSpacing(1)
+        head.addWidget(label(t("links_title"), "H1"))
+        self.sub = ElideLabel(t("links_sub"), "Small")
+        head.addWidget(self.sub)
+        self.lay.addLayout(head)
+        card = QFrame()
+        card.setObjectName("Card")
+        self.card_lay = QVBoxLayout(card)
+        flow = FlowLayout(spacing=6, single_line=True)
         self.flow = flow
         for name in media.PLATFORMS + ["…"]:
-            chip = button(name, "Chip")
-            chip.setCursor(Qt.CursorShape.ArrowCursor)
-            chip.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-            chip.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-            flow.addWidget(chip)
-        self.lay.addLayout(flow)
+            flow.addWidget(label(name, "Pill"))
+        self.card_lay.addLayout(flow)
 
         self.input = QPlainTextEdit()
         self.input.setPlaceholderText(t("links_ph"))
-        self.input.setFixedHeight(96)
-        self.input.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        self.btn_paste = button(t("paste"), None, "copy")
+        self.btn_paste = button(t("paste"))
         self.btn_analyze = button(t("analyze"), "Primary", "search")
         self.btn_clear = button(t("clear"))
-        col = QVBoxLayout()
-        col.setSpacing(8)
-        col.addWidget(self.btn_analyze)
-        col.addWidget(self.btn_paste)
-        col.addWidget(self.btn_clear)
-        col.addStretch(1)
+        self.card_lay.addWidget(self.input)
         row = QHBoxLayout()
-        row.setSpacing(12)
-        row.addWidget(self.input, 1)
-        row.addLayout(col)
-        self.lay.addLayout(row)
-        self.lay.addLayout(self.status_row())
+        row.setSpacing(8)
+        for b in (self.btn_analyze, self.btn_paste, self.btn_clear):
+            row.addWidget(b, 0, Qt.AlignmentFlag.AlignTop)
+        row.addSpacing(4)
+        row.addLayout(self.status_row(), 1)
+        sp = self.status.sizePolicy()
+        sp.setRetainSizeWhenHidden(True)             # holat matni yo'q paytda tugmalar cho'zilib ketmasin
+        self.status.setSizePolicy(sp)
+        self.card_lay.addLayout(row)
+        self.lay.addWidget(card)
         self.status.hide()
 
         self.panel = TrackPanel(ctx, ctx.settings, show_filter=False)
@@ -153,7 +152,6 @@ class LinksPage(ScrollPage):
         self.actions.attach(self.panel)
         self.lay.addWidget(self.panel, 1)
 
-        self.in_col = col
         self.btn_paste.clicked.connect(self._paste)
 
         self.btn_analyze.clicked.connect(self.analyze)
@@ -164,9 +162,11 @@ class LinksPage(ScrollPage):
 
     def apply_scale(self):
         super().apply_scale()
-        self.input.setFixedHeight(px(self.INPUT_H))
-        self.flow.set_spacing(px(8))
-        self.in_col.setSpacing(px(8))
+        self.input.setMinimumHeight(px(54))          # kichik oynada matn maydoni siqiladi, ro'yxatga joy qoladi
+        self.input.setMaximumHeight(px(self.INPUT_H))
+        self.flow.set_spacing(px(6))
+        self.card_lay.setContentsMargins(px(12), px(10), px(12), px(10))
+        self.card_lay.setSpacing(px(8))
 
     def showEvent(self, e):
         super().showEvent(e)
@@ -199,6 +199,7 @@ class LinksPage(ScrollPage):
         self.items = []
         self.panel.set_tracks([])
         self._errors = []
+        self.status.setToolTip("")
         self._total = len(urls)
         self._pending = len(urls)
         self._done_n = 0
@@ -243,10 +244,13 @@ class LinksPage(ScrollPage):
             return
         self.btn_analyze.setEnabled(True)
         if self._errors:
-            msg = "\n".join(self._errors)
+            msg = "\n".join(self._errors[:2])
+            if len(self._errors) > 2:                # qolgani maslahatda: kartani cho'zib yubormasin
+                msg += f" … +{len(self._errors) - 2}"
             if items:
-                msg = t("links_found", n=len(items)) + "\n" + msg
+                msg = t("links_found", n=len(items)) + " · " + msg
             self.show_error(msg)
+            self.status.setToolTip("\n".join(self._errors))
         elif items:
             self.show_loading(t("links_found", n=len(items)), busy=False)
         else:

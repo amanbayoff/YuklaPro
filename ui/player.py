@@ -18,7 +18,7 @@ from . import icons
 from .images import ImageLoader
 from .scale import px, set_icon
 from .theme import C
-from .widgets import ElideLabel, button, draw_image, label
+from .widgets import ElideLabel, button, draw_image, label, refresh_icon
 
 
 def _fmt(ms: int) -> str:
@@ -30,7 +30,7 @@ class Cover(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.url = ""
-        self.setFixedSize(48, 48)
+        self.set_size(48)
         ImageLoader.instance().loaded.connect(self._loaded)
 
     def set_size(self, n: int):
@@ -47,7 +47,8 @@ class Cover(QWidget):
 
     def paintEvent(self, e):
         p = QPainter(self)
-        draw_image(p, QRectF(0, 0, self.width(), self.height()), ImageLoader.instance().get(self.url), 4)
+        draw_image(p, QRectF(0, 0, self.width(), self.height()), ImageLoader.instance().get(self.url),
+                   self.width() * 0.17)
 
 
 class MiniPlayer(QFrame):
@@ -78,55 +79,57 @@ class MiniPlayer(QFrame):
         self.title = ElideLabel(t("player_idle"), "H3")
         self.sub = ElideLabel("", "Muted")
         self.btn_prev = button("", "Icon", "prev")
-        self.btn_play = button("", "Icon", "play")
-        set_icon(self.btn_play, 26)
+        self.btn_play = button("", "Play", "play")
         self.btn_next = button("", "Icon", "next")
+        for b, key in ((self.btn_prev, "mini_prev"), (self.btn_play, "mini_play"), (self.btn_next, "mini_next")):
+            set_icon(b, 20)
+            b.setToolTip(t(key))
+            b.setAccessibleName(t(key))
         self.pos = QSlider(Qt.Orientation.Horizontal)
         self.pos.setRange(0, 0)
         self.time = label("0:00 / 0:00", "Small")
-        self.btn_dl = button("", "Icon", "download", t("player_download"))
+        self.btn_dl = button(t("player_download"), "Primary", "download", t("player_download"))
         self.btn_dl.setAccessibleName(t("player_download"))
-        self.vol_icon = button("", "Icon", "volume")
+        self.vol_icon = label()
         self.vol = QSlider(Qt.Orientation.Horizontal)
         self.vol.setRange(0, 100)
         self.vol.setValue(int(settings.get("volume")))
-        self.vol.setFixedWidth(110)
+        self.vol.setAccessibleName(t("player_volume"))
+        self.vol.setToolTip(t("player_volume"))
 
         info = QVBoxLayout()
-        info.setSpacing(0)
+        info.setSpacing(1)
+        info.addStretch(1)
         info.addWidget(self.title)
         info.addWidget(self.sub)
+        info.addStretch(1)
         left = QHBoxLayout()
-        left.setSpacing(12)
+        left.setContentsMargins(0, 0, 0, 0)
         left.addWidget(self.cover)
         left.addLayout(info)
         leftw = QWidget()
         leftw.setLayout(left)
-        leftw.setFixedWidth(340)
         self.leftw = leftw
         self.left_lay = left
 
         ctr = QHBoxLayout()
         self.ctr_lay = ctr
-        ctr.setSpacing(4)
         ctr.addWidget(self.btn_prev)
         ctr.addWidget(self.btn_play)
         ctr.addWidget(self.btn_next)
-        ctr.addSpacing(12)
         ctr.addWidget(self.pos, 1)
-        ctr.addSpacing(8)
         ctr.addWidget(self.time)
 
         lay = QHBoxLayout(self)
-        lay.setContentsMargins(16, 8, 20, 8)
-        lay.setSpacing(16)
         self.lay = lay
         lay.addWidget(leftw)
         lay.addLayout(ctr, 1)
-        lay.addSpacing(10)
+        vl = QHBoxLayout()
+        self.vol_lay = vl
+        vl.addWidget(self.vol_icon)
+        vl.addWidget(self.vol)
+        lay.addLayout(vl)
         lay.addWidget(self.btn_dl)
-        lay.addWidget(self.vol_icon)
-        lay.addWidget(self.vol)
 
         self.engine = None         # birinchi ijroda yaratiladi (_engine)
         self._playing = False
@@ -147,21 +150,27 @@ class MiniPlayer(QFrame):
         self.cover.set_size(cv)
         self.spin.set_size(px(30))
         self.spin.move((cv - self.spin.width()) // 2, (cv - self.spin.height()) // 2)
-        self.lay.setContentsMargins(px(16), px(8), px(20), px(8))
-        self.lay.setSpacing(px(16))
-        self.left_lay.setSpacing(px(12))
-        self.ctr_lay.setSpacing(px(4))
-        self.vol.setFixedWidth(px(110))
-        self._fit_left()
+        self.lay.setContentsMargins(px(18), 0, px(18), 0)
+        self.lay.setSpacing(px(18))
+        self.left_lay.setSpacing(px(11))
+        self.ctr_lay.setSpacing(px(8))
+        self.vol_lay.setSpacing(px(6))
+        self.vol_icon.setPixmap(icons.pixmap("volume", C["text2"], px(18)))
+        self._fit()
 
-    def _fit_left(self):
-        # chap qism: oyna kengligining ~26 % i (asosiy 340 px dan oshmaydi va 150 dan kam emas)
-        w = self.width() or 1280
-        self.leftw.setFixedWidth(max(px(150), min(px(340), int(w * 0.27))))
+    def _fit(self):
+        """Oyna torayganda: nom qisqaradi, ovoz slayderi kichrayadi, "Yuklab olish" belgi bo'lib qoladi -
+        hamma boshqaruv ko'rinib turadi."""
+        w = self.width() or px(1280)
+        self.leftw.setFixedWidth(max(px(150), min(px(320), int(w * 0.25))))
+        self.vol.setFixedWidth(px(90) if w >= px(1100) else px(60))
+        txt = " " + t("player_download") if w >= px(1000) else ""
+        if self.btn_dl.text() != txt:
+            self.btn_dl.setText(txt)
 
     def resizeEvent(self, e):
         super().resizeEvent(e)
-        self._fit_left()
+        self._fit()
 
     login_hint = None   # MainWindow: YouTube hisobiga kirilmaganmi (xatoda maslahat ko'rsatiladi)
 
@@ -402,11 +411,12 @@ class MiniPlayer(QFrame):
     def _update_buttons(self):
         playing = self.is_playing
         self.btn_play.setProperty("icon_name", "pause" if playing else "play")
-        self.btn_play.setIcon(icons.icon("pause" if playing else "play", C["text"], 26))
+        refresh_icon(self.btn_play)
         self.btn_next.setEnabled(self._neighbour(1) is not None)
         self.btn_prev.setEnabled(self.current is not None)
         self.btn_dl.setEnabled(self.current is not None)
         self.state_changed.emit()
 
     def refresh_theme(self):
+        self.vol_icon.setPixmap(icons.pixmap("volume", C["text2"], px(18)))
         self._update_buttons()

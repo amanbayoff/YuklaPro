@@ -7,6 +7,7 @@ from PySide6.QtWidgets import QFrame, QHBoxLayout
 
 from app.i18n import t
 
+from .scale import px, set_icon
 from .widgets import button, label
 
 
@@ -18,9 +19,8 @@ class UpdateBar(QFrame):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setObjectName("Card")
+        self.setObjectName("Notice")
         lay = QHBoxLayout(self)
-        lay.setContentsMargins(16, 10, 10, 10)
         lay.setSpacing(10)
         self.text = label("", None, wrap=True)
         self.btn_update = button(t("upd_btn"), "Primary", "download")
@@ -28,7 +28,9 @@ class UpdateBar(QFrame):
         self.btn_cookies = button(t("login_btn"), "Primary")
         self.btn_cookies.clicked.connect(self.cookies_clicked)
         self.btn_cookies.hide()
-        self.btn_close = button("✕", "Icon", tooltip=t("close"))
+        self.btn_close = button("", "Icon", "close", t("close"))
+        self.btn_close.setAccessibleName(t("close"))
+        set_icon(self.btn_close, 16)
         lay.addWidget(self.text, 1)
         lay.addWidget(self.btn_update)
         lay.addWidget(self.btn_restart)
@@ -39,7 +41,11 @@ class UpdateBar(QFrame):
         self.btn_close.clicked.connect(self.hide)
         self.mode = ""
         self._app_state = ""
+        self.apply_scale()
         self.hide()
+
+    def apply_scale(self):
+        self.layout().setContentsMargins(px(20), px(5), px(18), px(5))
 
     def _update(self):
         (self.app_update_clicked if self.mode == "app" else self.update_clicked).emit()

@@ -68,6 +68,14 @@ def wait(cond, timeout=10, name="wait"):
     return False
 
 
+def pick(cmb, data):
+    """Foydalanuvchi ro'yxatdan tanlagandek (setCurrentIndex o'zi activated yubormaydi)."""
+    i = cmb.findData(data)
+    assert i >= 0, data
+    cmb.setCurrentIndex(i)
+    cmb.activated.emit(i)
+
+
 def fake_pix(url):
     pm = QPixmap(240, 180 if "ytimg" in url else 240)
     h = abs(hash(url)) % 360
@@ -185,23 +193,23 @@ wait(lambda: len(win.home.panel.model.rows) > 0, name="home load")
 check(len(win.home.panel.model.rows) > 0, "Bosh sahifa: UZ top yuklandi")
 check("playlist" in win.home.src.text(), "UZ: chart yo'q -> playlist fallback ishladi")
 shot("01_home_dark")
-kz_btn = [b for b in win.home.cgroup.buttons() if b.property("code") == "RU"][0]
-kz_btn.click()
+check([win.home.cmb_country.itemData(i) for i in range(win.home.cmb_country.count())] == ["UZ", "KZ", "RU"]
+      and win.home.cmb_country.currentData() == "UZ", "Bosh sahifa: davlat tanlash")
+pick(win.home.cmb_country, "RU")
 wait(lambda: "chart" in win.home.src.text() and win.home.panel.model.rows, name="ru charts")
 check("YouTube Music chart" in win.home.src.text(), "RU: get_charts ishladi")
 check(win.home.artists.isVisible(), "RU: top artistlar karuseli ko'rinadi")
-t10 = [b for b in win.home.tgroup.buttons() if b.property("n") == 10][0]
-t10.click()
+check(ctx.settings.get("home_country") == "RU", "Bosh sahifa: davlat saqlanadi")
+pick(win.home.cmb_top, 10)
 wait(lambda: 0 < len(win.home.panel.model.rows) <= 10, name="top10")
 check(len(win.home.panel.model.rows) == 10, "Top 10 almashtirgich")
 shot("02_home_ru_top10")
 
 # ---------------- Top 100 va trenddagi qo'shiqlar (1.6.0)
-check(sorted(b.property("n") for b in win.home.tgroup.buttons()) == [0, 10, 50, 100],
-      "Bosh sahifa: Top 10 / 50 / 100 va 'Trenddagi' tugmalari")
+check(sorted(win.home.cmb_top.itemData(i) for i in range(win.home.cmb_top.count())) == [0, 10, 50, 100],
+      "Bosh sahifa: Top 10 / 50 / 100 va 'Trenddagi' tanlovi")
 check(not win.home.btn_refresh.isVisible(), "Top rejimida trendni yangilash tugmasi yo'q")
-t_trend = [b for b in win.home.tgroup.buttons() if b.property("n") == 0][0]
-t_trend.click()
+pick(win.home.cmb_top, 0)
 _m = win.home.panel.model
 wait(lambda: _m.rows, name="trend")
 check(len(_m.rows) == _m.rowCount() == 20 and "Trending 20 Russia" in win.home.src.text()
@@ -302,10 +310,10 @@ check(_dl([_md]).items[0].status == "done", "Havoladan yuklangan: o'chirilgani q
 _mw.ask = _ask0
 win.downloads._clear_finished()
 ctx.history.clear()
-[b for b in win.home.tgroup.buttons() if b.property("n") == 100][0].click()
+pick(win.home.cmb_top, 100)
 wait(lambda: "Top 100" in win.home.h1.text() and win.home.panel.model.rows, name="top100")
 check("Top 100" in win.home.h1.text() and len(win.home.panel.model.rows) <= 100, "Top 100 tugmasi ishlaydi")
-t10.click()
+pick(win.home.cmb_top, 10)
 wait(lambda: 0 < len(win.home.panel.model.rows) <= 10, name="top10 again")
 check(win.btn_report.isVisible() and win.btn_quit.isVisible(), "Yuqori panel: 'Muammo haqida xabar' va 'Chiqish'")
 
@@ -414,6 +422,7 @@ win.theme.toggle()
 pump(200)
 check(not win.theme.is_dark(), "Kunduzgi rejimga o'tdi")
 check(ctx.settings.get("theme") == "light", "Mavzu tanlovi saqlandi")
+check(win.settings_page.cmb_theme.currentData() == "light", "Sozlamalardagi mavzu tanlovi ham yangilandi")
 shot("08_artist_light")
 win.show_page(HOME)
 shot("09_home_light")
@@ -1232,7 +1241,7 @@ check([win.nav_btns[i].text().strip() for i in win.nav_btns] == [_t0(k) for k in
       and "nav_browser" not in _STR, "Yon panel: YouTube va Brauzer bo'limlari yo'q")
 check(not [m for m in sys.modules if "WebEngine" in m], "Chromium (Qt WebEngine) yuklanmaydi")
 win.search.setText("https://www.youtube.com/watch?v=abcdefghij1")
-win._do_search()
+win.btn_search.click()
 wait(lambda: win.links.btn_analyze.isEnabled() and win.links.panel.model.rows, 10, "havola qidiruvdan")
 check(win.stack.currentIndex() == LINKS and len(win.links.panel.model.rows) == 1, "Qidiruvga havola qo'yilsa - 'Havoladan yuklash'")
 
@@ -1350,12 +1359,13 @@ win.show_page(HOME)
 import layout_check as _LC  # noqa: E402
 from ui import scale as _scl  # noqa: E402
 from ui.settings_page import TABS as _STABS  # noqa: E402
-_scales = {}
+_scales, _lens = {}, {}
 for _w, _h in ((2560, 1440), (800, 550), (1920, 1080), (1280, 800)):
     win.showNormal()
     win.resize(_w, _h)
     pump(400)
     _scales[_w] = _scl.factor()
+    _lens[_w] = win.btn_search.iconSize().width()
     _bad = []
     for _idx in (HOME, DOWNLOADS, LINKS, SETTINGS):
         win.show_page(_idx)
@@ -1373,6 +1383,27 @@ for _w, _h in ((2560, 1440), (800, 550), (1920, 1080), (1280, 800)):
           + ("hammasi joyida" if not _bad else "; ".join(_bad[:4])))
 check(_scales[800] == _scl.MIN_SCALE and _scales[800] < _scales[1280] < _scales[1920] < _scales[2560],
       f"Moslashuvchan oyna: kattalashganda masshtab o'sadi {_scales}")
+check(_lens[800] < _lens[1280] < _lens[1920] < _lens[2560], f"Qidiruv lupasi ham kattalashadi {_lens}")
+# tor oynada (960 px dan) yon panel o'zi yig'iladi, foydalanuvchi sozlamasi o'zgarmaydi
+from ui.main_window import NARROW_W as _NW  # noqa: E402
+win.sidebar.set_open(True, animate=False)
+win.resize(_NW - 1, 700)
+pump(300)
+check(not win.sidebar.open and win.side.width() == win.sidebar.rail and ctx.settings.get("sidebar_open"),
+      "Tor oyna: yon panel o'zi yig'iladi, sozlama saqlanadi")
+win.sidebar.toggle()
+pump(400)
+check(win.sidebar.open, "Tor oyna: ☰ bilan ochsa bo'ladi")
+win.sidebar.toggle()
+pump(400)
+win.sidebar.set_open(True, animate=False)
+win.resize(_NW - 20, 700)
+pump(300)
+check(win.sidebar.open, "Tor oyna: foydalanuvchi ochgani oyna surilganda yopilib qolmaydi")
+win.sidebar.set_open(False, animate=False, save=False)
+win.resize(_NW, 700)
+pump(300)
+check(win.sidebar.open, "Tor oyna: kengayganda yon panel qaytadi")
 win.resize(800, 550)
 pump(400)
 win.show_page(HOME)

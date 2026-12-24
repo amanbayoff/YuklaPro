@@ -7,9 +7,10 @@ from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
 
 _cache: dict[tuple, QIcon] = {}
+_pm_cache: dict[tuple, QPixmap] = {}
 
 
-def _stroke(p: QPainter, color: QColor, w: float = 2.0):
+def _stroke(p: QPainter, color: QColor, w: float = 1.8):
     pen = QPen(color, w, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
     p.setPen(pen)
     p.setBrush(Qt.BrushStyle.NoBrush)
@@ -31,23 +32,25 @@ def draw(p: QPainter, name: str, color: QColor):
         path.closeSubpath()
         p.drawPath(path)
     elif name == "search":
-        _stroke(p, color, 2.2)
+        _stroke(p, color)
         p.drawEllipse(QPointF(10.5, 10.5), 6.5, 6.5)
         p.drawLine(QPointF(15.5, 15.5), QPointF(20.5, 20.5))
     elif name == "download":
-        _stroke(p, color, 2.2)
+        _stroke(p, color)
         p.drawLine(QPointF(12, 3.5), QPointF(12, 15))
         p.drawPolyline([QPointF(6.5, 9.5), QPointF(12, 15), QPointF(17.5, 9.5)])
         p.drawLine(QPointF(4.5, 20), QPointF(19.5, 20))
     elif name == "settings":
-        _stroke(p, color, 2.0)
-        p.drawEllipse(QPointF(12, 12), 3, 3)
-        p.drawEllipse(QPointF(12, 12), 7, 7)
-        _stroke(p, color, 2.8)
+        _stroke(p, color, 1.7)      # tishli g'ildirak: 8 tish, o'rtasida teshik
+        p.drawEllipse(QPointF(12, 12), 3.2, 3.2)
+        path = QPainterPath()
         for i in range(8):
-            a = i * math.pi / 4
-            p.drawLine(QPointF(12 + 7.6 * math.cos(a), 12 + 7.6 * math.sin(a)),
-                       QPointF(12 + 9.6 * math.cos(a), 12 + 9.6 * math.sin(a)))
+            for k, (da, r) in enumerate(((-0.30, 7.2), (-0.19, 9.8), (0.19, 9.8), (0.30, 7.2))):
+                a = i * math.pi / 4 + da
+                pt = QPointF(12 + r * math.cos(a), 12 + r * math.sin(a))
+                path.lineTo(pt) if i or k else path.moveTo(pt)
+        path.closeSubpath()
+        p.drawPath(path)
     elif name == "play":
         _fill(p, color)
         path = QPainterPath(QPointF(7, 4))
@@ -95,7 +98,7 @@ def draw(p: QPainter, name: str, color: QColor):
             p.drawLine(QPointF(12 + 7 * math.cos(a), 12 + 7 * math.sin(a)),
                        QPointF(12 + 9.5 * math.cos(a), 12 + 9.5 * math.sin(a)))
     elif name == "moon":
-        _fill(p, color)
+        _stroke(p, color)
         outer = QPainterPath()
         outer.addEllipse(QPointF(12, 12), 8.5, 8.5)
         cut = QPainterPath()
@@ -149,11 +152,11 @@ def draw(p: QPainter, name: str, color: QColor):
             path.lineTo(x, y)
         path.closeSubpath()
         p.drawPath(path)
-        _stroke(p, color, 2.0)
+        _stroke(p, color, 1.8)
         p.drawArc(QRectF(10, 7, 8, 10), -60 * 16, 120 * 16)
         p.drawArc(QRectF(10, 3.5, 11.5, 17), -60 * 16, 120 * 16)
     elif name == "link":
-        _stroke(p, color, 2.2)
+        _stroke(p, color)
         p.save()
         p.translate(12, 12)
         p.rotate(-45)
@@ -166,7 +169,7 @@ def draw(p: QPainter, name: str, color: QColor):
                     ((20, 15), (20, 20), (15, 20)), ((9, 20), (4, 20), (4, 15))):
             p.drawPolyline([QPointF(*pt) for pt in pts])
     elif name == "reload":
-        _stroke(p, color, 2.2)
+        _stroke(p, color, 1.9)
         p.drawArc(QRectF(5, 5, 14, 14), 60 * 16, 290 * 16)
         p.drawPolyline([QPointF(15.5, 3.5), QPointF(16.5, 6.8), QPointF(13, 7.8)])
     elif name == "copy":
@@ -192,7 +195,7 @@ def draw(p: QPainter, name: str, color: QColor):
         _fill(p, color)
         p.drawEllipse(QPointF(12, 13.6), 1.2, 1.2)
     elif name == "power":
-        _stroke(p, color, 2.2)
+        _stroke(p, color)
         p.drawArc(QRectF(4.5, 5, 15, 15), 125 * 16, 290 * 16)
         p.drawLine(QPointF(12, 3), QPointF(12, 11))
     elif name == "telegram":    # brend ranglarida (rang argumenti ishlatilmaydi)
@@ -243,47 +246,38 @@ def draw(p: QPainter, name: str, color: QColor):
         _fill(p, color)
         p.drawEllipse(QPointF(12, 7.8), 1.2, 1.2)
     elif name == "menu":
-        _stroke(p, color, 2.2)
-        for y in (7, 12, 17):
+        _stroke(p, color)
+        for y in (6.5, 12, 17.5):
             p.drawLine(QPointF(4.5, y), QPointF(19.5, y))
-    elif name == "music":
-        _stroke(p, color, 2.0)
-        p.drawEllipse(QPointF(12, 12), 9, 9)
-        _fill(p, color)
-        path = QPainterPath(QPointF(10, 8.5))
-        path.lineTo(15.5, 12)
-        path.lineTo(10, 15.5)
-        path.closeSubpath()
-        p.drawPath(path)
-    elif name == "logo":
-        _fill(p, QColor("#ff0033"))
-        p.drawEllipse(QPointF(12, 12), 11, 11)
-        _stroke(p, QColor("white"), 1.6)
-        p.drawEllipse(QPointF(12, 12), 6.5, 6.5)
-        _fill(p, QColor("white"))
-        path = QPainterPath(QPointF(10, 9))
-        path.lineTo(15, 12)
-        path.lineTo(10, 15)
-        path.closeSubpath()
-        p.drawPath(path)
 
 
 def pixmap(name: str, color: str | QColor, size: int = 24, dpr: float = 2.0) -> QPixmap:
-    pm = QPixmap(int(size * dpr), int(size * dpr))
-    pm.setDevicePixelRatio(dpr)
-    pm.fill(Qt.GlobalColor.transparent)
-    p = QPainter(pm)
-    p.setRenderHint(QPainter.RenderHint.Antialiasing)
-    p.scale(size / 24.0, size / 24.0)
-    draw(p, name, QColor(color))
-    p.end()
+    """Keshlanadi: qo'shiqlar ro'yxati har qatorda bir nechta belgi chizadi."""
+    key = (name, QColor(color).rgba(), size, dpr)
+    pm = _pm_cache.get(key)
+    if pm is None:
+        pm = QPixmap(int(size * dpr), int(size * dpr))
+        pm.setDevicePixelRatio(dpr)
+        pm.fill(Qt.GlobalColor.transparent)
+        p = QPainter(pm)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.scale(size / 24.0, size / 24.0)
+        draw(p, name, QColor(color))
+        p.end()
+        _pm_cache[key] = pm
     return pm
 
 
-def icon(name: str, color: str | QColor, size: int = 24) -> QIcon:
-    key = (name, QColor(color).name(QColor.NameFormat.HexArgb), size)
+def icon(name: str, color: str | QColor, size: int = 24, off: str = "", on: str = "") -> QIcon:
+    """off - o'chiq (disabled), on - tanlangan (checked) holat rangi."""
+    key = (name, QColor(color).rgba(), size, off, on)
     ic = _cache.get(key)
     if ic is None:
         ic = QIcon(pixmap(name, color, size))
+        if off:
+            ic.addPixmap(pixmap(name, off, size), QIcon.Mode.Disabled)
+        if on:
+            for mode in (QIcon.Mode.Normal, QIcon.Mode.Active, QIcon.Mode.Selected):
+                ic.addPixmap(pixmap(name, on, size), mode, QIcon.State.On)
         _cache[key] = ic
     return ic

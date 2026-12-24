@@ -17,6 +17,7 @@ STRINGS: dict[str, dict[str, str]] = {
     "win_max": {"uz": "Yoyish", "ru": "Развернуть"},
     "win_restore": {"uz": "Kichraytirish", "ru": "Восстановить"},
     # bosh sahifa
+    "country": {"uz": "Davlat", "ru": "Страна"},
     "country_UZ": {"uz": "O'zbekiston", "ru": "Узбекистан"},
     "country_KZ": {"uz": "Qozog'iston", "ru": "Казахстан"},
     "country_RU": {"uz": "Rossiya", "ru": "Россия"},
@@ -45,7 +46,6 @@ STRINGS: dict[str, dict[str, str]] = {
     # artist
     "back": {"uz": "Orqaga", "ru": "Назад"},
     "albums_singles": {"uz": "Albomlar va singllar", "ru": "Альбомы и синглы"},
-    "all_songs": {"uz": "Barcha qo'shiqlar", "ru": "Все песни"},
     "songs_count": {"uz": "{n} ta qo'shiq", "ru": "{n} песен"},
     "dups_removed": {"uz": "{n} ta dublikat olib tashlandi", "ru": "удалено дублей: {n}"},
     "load_songs": {"uz": "Qo'shiqlar olinmoqda…", "ru": "Загрузка песен…"},
@@ -116,6 +116,7 @@ STRINGS: dict[str, dict[str, str]] = {
     "st_throttle": {"uz": "YouTube cheklovi: {s} s kutilmoqda ({n}/{total})", "ru": "Ограничение YouTube: ждём {s} с ({n}/{total})"},
     "throttled_toast": {"uz": "YouTube so'rovlarni chekladi: bir vaqtda {n} ta yuklanadi va kutib qayta uriniladi.", "ru": "YouTube ограничил запросы: загружаем по {n} и повторяем после паузы."},
     # yuklashlar sahifasi
+    "batch_toggle": {"uz": "Qo'shiqlar ro'yxatini yashirish / ko'rsatish", "ru": "Скрыть / показать список песен"},
     "queue": {"uz": "Navbat", "ru": "Очередь"},
     "history": {"uz": "Tarix", "ru": "История"},
     "no_downloads": {"uz": "Hozircha yuklashlar yo'q. Qo'shiqlarni belgilab \"Yuklash\" ni bosing.",
@@ -237,6 +238,7 @@ STRINGS: dict[str, dict[str, str]] = {
     "player_net": {"uz": "Internet kutilmoqda…", "ru": "Ожидание интернета…"},
     "player_nodev": {"uz": "Ovoz qurilmasi topilmadi. Quloqchin yoki karnayni ulab, ▶ ni bosing.",
                      "ru": "Звуковое устройство не найдено. Подключите наушники или колонки и нажмите ▶."},
+    "player_volume": {"uz": "Ovoz balandligi", "ru": "Громкость"},
     "player_download": {"uz": "Yuklab olish", "ru": "Скачать"},
     "play_image": {"uz": "Bu rasm, uni tinglab bo'lmaydi. Ko'rish uchun yuklab oling.",
                    "ru": "Это картинка, её нельзя прослушать. Скачайте, чтобы посмотреть."},

@@ -3,9 +3,9 @@ from __future__ import annotations
 
 import os
 
-from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QFileDialog, QFormLayout, QGridLayout,
-                               QHBoxLayout, QLineEdit, QSpinBox, QVBoxLayout, QWidget)
+from PySide6.QtCore import QEvent, Qt, QTimer
+from PySide6.QtWidgets import (QButtonGroup, QComboBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLineEdit,
+                               QScrollArea, QSpinBox, QVBoxLayout, QWidget)
 
 from app.errors import friendly
 from app.i18n import t
@@ -15,56 +15,78 @@ from app import updater
 from .async_util import run_async
 from .pages import ScrollPage
 from .scale import px
-from .theme import C
-from .widgets import CurrentStack, ElideLabel, button, label
+from .widgets import CheckBox, CurrentStack, ElideLabel, button, hsep, label, set_state
 
-# Sozlamalar bo'limlari (yorliqlar): sahifa aylanmaydi - har bo'lim oynaga sig'adi
+# Sozlamalar bo'limlari: chapda ro'yxat, o'ngda tanlangan bo'lim (sig'masa o'z ichida aylanadi)
 TABS = ("general", "download", "account", "update", "clean")
 
 
-def _form() -> QFormLayout:
-    f = QFormLayout()
-    f.setHorizontalSpacing(28)
-    f.setVerticalSpacing(14)
-    f.setContentsMargins(0, 0, 0, 0)
-    f.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
-    f.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)    # tor oynada maydon nom ostiga tushadi
-    return f
+class SettingRows(QVBoxLayout):
+    """Sozlama qatorlari: chapda nom, o'ngda boshqaruv, orasida ingichka chiziq."""
+
+    def addRow(self, text: str, field):
+        if self.count():
+            self.addWidget(hsep())
+        row = QHBoxLayout()
+        row.setSpacing(16)
+        name = label(text, "RowName", wrap=True)  # balandligi (QSS) boshqaruvniki bilan teng: birinchi qatorda turadi
+        row.addWidget(name, 1, Qt.AlignmentFlag.AlignTop)
+        if isinstance(field, QWidget):
+            name.setBuddy(field)
+            field.setAccessibleName(text)
+            row.addWidget(field, 2)
+        else:
+            row.addLayout(field, 2)
+        self.addLayout(row)
 
 
 class SettingsPage(ScrollPage):
     def __init__(self, ctx, parent=None):
         super().__init__(ctx, with_actions=False, parent=parent)
         s = ctx.settings
-        # bo'limlar yorliqlari (sahifa sarlavhasi o'rnida - balandlik tejaladi)
+        self.lay.addWidget(label(t("nav_settings"), "H1"))
         self.tab_grp = QButtonGroup(self)
         self.tab_btns: dict[str, object] = {}
-        trow = QHBoxLayout()
-        trow.setSpacing(8)
+        self.nav = QWidget()
+        trow = QVBoxLayout(self.nav)
+        trow.setContentsMargins(0, 0, 0, 0)
+        trow.setSpacing(4)
         for i, key in enumerate(TABS):
-            b = button(t("st_tab_" + key), "Chip")
+            b = button(t("st_tab_" + key), "SetTab")
             b.setCheckable(True)
             self.tab_grp.addButton(b, i)
             self.tab_btns[key] = b
             trow.addWidget(b)
         trow.addStretch(1)
-        self.lay.addLayout(trow)
         self.tabs = CurrentStack()
-        self.lay.addWidget(self.tabs, 1)
+        card = QFrame()
+        card.setObjectName("Card")
+        cl = QVBoxLayout(card)
+        cl.setContentsMargins(2, 4, 2, 4)
+        cl.addWidget(self.tabs)
+        split = QHBoxLayout()
+        self.split = split
+        split.addWidget(self.nav)
+        split.addWidget(card, 1)
+        self.lay.addLayout(split, 1)
         self.tab_lays: dict[str, QVBoxLayout] = {}
         for key in TABS:
             w = QWidget()
-            w.setObjectName("SettingsTab_" + key)
+            w.setObjectName("ScrollBody")
             v = QVBoxLayout(w)
-            v.setContentsMargins(0, 0, 0, 0)
-            v.setSpacing(12)
+            v.addWidget(label(t("st_tab_" + key), "H2"))
             self.tab_lays[key] = v
-            self.tabs.addWidget(w)
+            sc = QScrollArea()
+            sc.setObjectName("SettingsTab_" + key)
+            sc.setWidgetResizable(True)
+            sc.setFrameShape(QFrame.Shape.NoFrame)
+            sc.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+            sc.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            sc.setWidget(w)
+            self.tabs.addWidget(sc)
         self.tab_grp.idClicked.connect(self.show_tab)
 
-        form = _form()          # "Yuklash"
-        gform = _form()         # "Umumiy"
-        aform = _form()         # "Hisob"
+        form, gform, aform = SettingRows(), SettingRows(), SettingRows()      # "Yuklash", "Umumiy", "Hisob"
         self.forms = (form, gform, aform)
 
         self.ed_dir = QLineEdit(ctx.manager.out_dir())
@@ -90,6 +112,7 @@ class SettingsPage(ScrollPage):
         self.cmb_theme.setCurrentIndex(["system", "dark", "light"].index(s.get("theme")))
         self.cmb_theme.currentIndexChanged.connect(
             lambda i: ctx.theme.set_mode(self.cmb_theme.itemData(i)))
+        ctx.theme.changed.connect(self._sync_theme)      # yuqoridagi ☀/☾ tugmasi bilan almashtirilganda
         gform.addRow(t("s_theme"), self.cmb_theme)
 
         self.cmb_q = QComboBox()
@@ -190,24 +213,25 @@ class SettingsPage(ScrollPage):
 
         self._build_log(gform)
 
-        defaults = QGridLayout()
-        defaults.setHorizontalSpacing(24)
-        defaults.setVerticalSpacing(8)
-        for i, (key, text) in enumerate((("zip_default", t("make_zip")), ("numbering_default", t("numbering")),
+        defaults = QVBoxLayout()
+        defaults.setSpacing(8)
+        defaults.setContentsMargins(0, 6, 0, 0)
+        for key, text in (("zip_default", t("make_zip")), ("numbering_default", t("numbering")),
                           ("hide_versions_default", t("hide_versions")),
-                          ("translit_filenames", t("s_translit")))):
-            cb = QCheckBox(text)
+                          ("translit_filenames", t("s_translit"))):
+            cb = CheckBox(text)
             cb.setChecked(bool(s.get(key)))
             cb.toggled.connect(lambda on, k=key: s.set(k, bool(on)))
-            defaults.addWidget(cb, i // 2, i % 2)
+            defaults.addWidget(cb)
         form.addRow(t("s_defaults"), defaults)
 
         # yuklashlar va dastur xatti-harakati (har biri standart qiymati bilan config.DEFAULTS da)
         behavior = QVBoxLayout()
         behavior.setSpacing(8)
-        self.cbs: dict[str, QCheckBox] = {}
+        behavior.setContentsMargins(0, 6, 0, 0)
+        self.cbs: dict[str, CheckBox] = {}
         for key, text in self.behavior_options():
-            cb = QCheckBox(text)
+            cb = CheckBox(text)
             cb.setChecked(bool(s.get(key)))
             cb.toggled.connect(lambda on, k=key: self._behavior(k, bool(on)))
             if key == "run_in_background":
@@ -217,14 +241,10 @@ class SettingsPage(ScrollPage):
         gform.addRow(t("s_behavior"), behavior)
 
         for key, f in (("download", form), ("general", gform), ("account", aform)):
-            fw = QWidget()
-            fw.setLayout(f)
-            fw.setMaximumWidth(900)
-            self.tab_lays[key].addWidget(fw)
+            self.tab_lays[key].addLayout(f)
 
         # "Yangilanish": ikki ustun - yt-dlp | dastur
         ucols = QHBoxLayout()
-        ucols.setSpacing(36)
         upd_l, upd_r = QVBoxLayout(), QVBoxLayout()
         for c in (upd_l, upd_r):
             c.setSpacing(10)
@@ -232,7 +252,7 @@ class SettingsPage(ScrollPage):
         self.tab_lays["update"].addLayout(ucols)
         self.upd_cols = (ucols, upd_l, upd_r)
         # yt-dlp
-        upd_l.addWidget(label(t("s_ytdlp"), "H2"))
+        upd_l.addWidget(label(t("s_ytdlp"), "H3", wrap=True))
         # versiya uchun yt_dlp paketini import qilish ~0.6 s: oyna ochilishini kutdirmasin, fonda o'qiladi
         self.lbl_ver = label(t("s_ytdlp_ver", v=f"… ({ctx.ytdlp_source})"), "Muted")
         upd_l.addWidget(self.lbl_ver)
@@ -247,11 +267,11 @@ class SettingsPage(ScrollPage):
         QTimer.singleShot(2000, lambda: run_async(updater.current_version, on_done=_ver))
         ff, js = find_tool("ffmpeg"), find_tool("deno")
         upd_l.addWidget(label(t("s_tools", ff=t("found") if ff else t("missing"),
-                                   js=t("found") if js else t("missing")), "Small"))
+                                   js=t("found") if js else t("missing")), "Small", wrap=True))
         self.btn_upd = button(t("s_update"), "Primary", "download")
         self.btn_upd.clicked.connect(self.update_ytdlp)
         self.lbl_upd = label("", "Muted", wrap=True)
-        cb_start = QCheckBox(t("s_check_start"))
+        cb_start = CheckBox(t("s_check_start"))
         cb_start.setChecked(bool(s.get("check_ytdlp_on_start")))
         cb_start.toggled.connect(lambda on: s.set("check_ytdlp_on_start", bool(on)))
         self.btn_restart = button(t("restart_btn"), "Primary")
@@ -262,21 +282,23 @@ class SettingsPage(ScrollPage):
         row2 = QHBoxLayout()
         row2.addWidget(self.btn_upd)
         row2.addWidget(self.btn_restart)
-        row2.addWidget(self.lbl_upd, 1)
+        row2.addStretch(1)
         upd_l.addLayout(row2)
         upd_l.addWidget(cb_start)
+        upd_l.addWidget(self.lbl_upd)
 
         # dastur yangilanishi (faqat o'zgargan fayllar yuklanadi)
-        upd_r.addWidget(label(t("s_app_update"), "H2"))
+        upd_r.addWidget(label(t("s_app_update"), "H3", wrap=True))
         upd_r.addWidget(label(t("app_ver", v=APP_VERSION), "Muted"))
-        self.btn_app = button("", "Primary", "download")
+        self.btn_app = button("", "Primary")
         self.btn_app.clicked.connect(self._app_clicked)
         self.lbl_app = label("", "Muted", wrap=True)
         row3 = QHBoxLayout()
         row3.addWidget(self.btn_app)
-        row3.addWidget(self.lbl_app, 1)
+        row3.addStretch(1)
         upd_r.addLayout(row3)
-        cb_app = QCheckBox(t("app_check_auto"))
+        upd_r.addWidget(self.lbl_app)
+        cb_app = CheckBox(t("app_check_auto"))
         cb_app.setChecked(bool(s.get("check_app_update")))
         cb_app.toggled.connect(lambda on: s.set("check_app_update", bool(on)))
         upd_r.addWidget(cb_app)
@@ -300,7 +322,20 @@ class SettingsPage(ScrollPage):
         self._build_clean(self.tab_lays["clean"])
         for v in self.tab_lays.values():
             v.addStretch(1)
+        for w in self.tabs.findChildren(QComboBox) + self.tabs.findChildren(QSpinBox):
+            w.installEventFilter(self)
         self.show_tab(0)
+
+    def eventFilter(self, obj, e):
+        if e.type() == QEvent.Type.Wheel:      # sahifa aylantirilganda sozlama bexosdan o'zgarmasin
+            e.ignore()
+            return True
+        return super().eventFilter(obj, e)
+
+    def _sync_theme(self):
+        self.cmb_theme.blockSignals(True)
+        self.cmb_theme.setCurrentIndex(self.cmb_theme.findData(self.ctx.settings.get("theme")))
+        self.cmb_theme.blockSignals(False)
 
     # ------------------------------------------------------------------ bo'limlar
     def show_tab(self, i):
@@ -314,12 +349,14 @@ class SettingsPage(ScrollPage):
 
     def apply_scale(self):
         super().apply_scale()
+        self.split.setSpacing(px(14))
+        self.nav.setFixedWidth(px(150))
         for f in self.forms:
-            f.setHorizontalSpacing(px(28))
-            f.setVerticalSpacing(px(14))
+            f.setSpacing(px(9))
         for v in self.tab_lays.values():
-            v.setSpacing(px(12))
-        self.upd_cols[0].setSpacing(px(36))
+            v.setContentsMargins(px(16), px(10), px(12), px(10))
+            v.setSpacing(px(13))
+        self.upd_cols[0].setSpacing(px(32))
 
     # ------------------------------------------------------------------ jurnal
     def _build_log(self, gform):
@@ -363,7 +400,7 @@ class SettingsPage(ScrollPage):
             path.setOpenExternalLinks(True)
             path.setToolTip(t("clean_open"))
             size = label(t("clean_scanning"), "Muted")
-            btn = button(t("clean_btn"))
+            btn = button(t("clean_btn"), "Compact")
             btn.setEnabled(False)
             btn.clicked.connect(lambda _=False, k=key: self.clean([k]))
             col = QVBoxLayout()
@@ -375,10 +412,7 @@ class SettingsPage(ScrollPage):
             grid.addWidget(btn, r, 2)
             self.clean_rows[key] = {"path": path, "size": size, "btn": btn}
         grid.setColumnStretch(0, 1)
-        gw = QWidget()
-        gw.setLayout(grid)
-        gw.setMaximumWidth(900)
-        lay.addWidget(gw)
+        lay.addLayout(grid)
         self.lbl_clean = label("", "Muted")
         self.btn_clean_refresh = button(t("clean_refresh"))
         self.btn_clean_refresh.clicked.connect(self.scan_clean)
@@ -389,10 +423,8 @@ class SettingsPage(ScrollPage):
         row.addWidget(self.lbl_clean, 1)
         row.addWidget(self.btn_clean_refresh)
         row.addWidget(self.btn_clean_all)
-        rw = QWidget()
-        rw.setLayout(row)
-        rw.setMaximumWidth(900)
-        lay.addWidget(rw)
+        lay.addWidget(hsep())
+        lay.addLayout(row)
         self.spots: dict = {}
         QTimer.singleShot(2500, self.scan_clean)   # oyna ochilishini sekinlashtirmasin
 
@@ -422,7 +454,7 @@ class SettingsPage(ScrollPage):
         for s in spots:
             row = self.clean_rows[s.key]
             url = QUrl.fromLocalFile(s.path).toString()
-            row["path"].set_link(url, os.path.normpath(s.path), C["text2"])
+            row["path"].set_link(url, os.path.normpath(s.path), "text2")
             row["size"].setText(fmt_size(s.size))
             row["btn"].setEnabled(s.size > 0)
         total = sum(s.size for s in spots)
@@ -558,7 +590,7 @@ class SettingsPage(ScrollPage):
             text = t("cookies_none_hint")
         else:
             text = ""
-        self.lbl_cookies.setStyleSheet("")
+        set_state(self.lbl_cookies, "state", "")
         self.lbl_cookies.setText(text)
 
     def check_cookies(self):
@@ -578,7 +610,7 @@ class SettingsPage(ScrollPage):
                 msg, ok = t("cookies_ok", n=st["count"]), True
             try:
                 lbl.setText(msg)
-                lbl.setStyleSheet(f"color: {C['ok'] if ok else C['err']};")
+                set_state(lbl, "state", "ok" if ok else "err")
             except RuntimeError:
                 pass
 
@@ -682,7 +714,7 @@ class SettingsPage(ScrollPage):
         self.lbl_yt.setText(yt.text() if yt else t("yt_not_connected"))
         ok = bool(yt) and yt.state == "idle" and yt.info() is not None
         err = bool(yt) and yt.state == "error"
-        self.lbl_yt.setStyleSheet(f"color: {C['ok']};" if ok else f"color: {C['err']};" if err else "")
+        set_state(self.lbl_yt, "state", "ok" if ok else "err" if err else "")
         # pastdagi "kukilar manbai" ham yangilansin (kirish faylni ulaydi, chiqish o'chiradi)
         if hasattr(self, "cmb_cookies"):
             self.cmb_cookies.blockSignals(True)

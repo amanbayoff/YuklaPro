@@ -4,24 +4,39 @@ from __future__ import annotations
 from PySide6.QtCore import (QAbstractListModel, QEvent, QModelIndex, QPoint, QRect, QRectF, QSize, Qt,
                             Signal)
 from PySide6.QtGui import QColor, QCursor, QFont, QFontMetrics, QGuiApplication, QPainter, QPen
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QFrame, QHBoxLayout, QListView, QMenu,
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QFrame, QHBoxLayout, QListView,
                                QStyle, QStyledItemDelegate, QToolTip, QVBoxLayout, QWidget)
 
 from app.i18n import t
-from app.models import ST_CANCEL, ST_DONE, ST_ERR, ST_RUN, ST_SKIP, ST_WAIT, Track
+from app.models import (ST_CANCEL, ST_DONE, ST_ERR, ST_NET, ST_PAUSE, ST_RUN, ST_SKIP, ST_WAIT, Track)
 
 from . import icons
 from .images import ImageLoader
-from .theme import C, qc
+from .theme import C, fpx, qc
 from .scale import factor, px
-from .widgets import button, draw_image, label
+from .widgets import button, draw_image, label, menu
+
+
+ROW_H = 56            # asosiy (1.0 masshtabdagi) qator balandligi; haqiqiysi - row_h()
+TrackRole = Qt.ItemDataRole.UserRole + 1
+# holat -> (belgi, matn kaliti, rang)
+ST_LOOK = {ST_WAIT: ("", "st_wait", "text2"), ST_DONE: ("✓ ", "st_done", "ok"), ST_ERR: ("⚠ ", "st_error", "err"),
+           ST_CANCEL: ("", "st_cancel", "text2"), ST_PAUSE: ("", "st_pause", "text2"),
+           ST_NET: ("", "st_net", "warn")}
 
 
 def row_h() -> int:
     return px(ROW_H)
 
-ROW_H = 64            # asosiy (1.0 masshtabdagi) qator balandligi; haqiqiysi - row_h()
-TrackRole = Qt.ItemDataRole.UserRole + 1
+
+def row_title(tr) -> str:
+    """Nom qatori: "Ijrochi - Qo'shiq" ko'rinishidagi nomdan ijrochi olib tashlanadi (u pastki qatorda turibdi)."""
+    for name in (tr.artist_text, tr.main_artist):
+        if name and tr.title[:len(name)].casefold() == name.casefold():
+            rest = tr.title[len(name):].lstrip()
+            if rest[:1] in ("-", "–", "—") and rest[1:].strip():
+                return rest[1:].strip()
+    return tr.title
 
 
 class TrackModel(QAbstractListModel):
@@ -129,110 +144,138 @@ class TrackDelegate(QStyledItemDelegate):
         self.view = view
         self.ctx = ctx  # state(video_id), file_state(track), playing_id()
         self._font_f = 0.0
-        self._fonts()
+        self.btn_text = {"play": t("m_play"), "dl": t("m_download")}
 
     def _fonts(self):
-        """Shriftlar joriy masshtabda (masshtab o'zgarsa qayta yaratiladi)."""
+        """Shrift va tugma o'lchamlari joriy masshtabda (masshtab o'zgarsa qayta hisoblanadi)."""
         if self._font_f == factor():
             return
         self._font_f = factor()
-        self.f_title = QFont()
-        self.f_title.setPixelSize(px(14))
-        self.f_title.setWeight(QFont.Weight.DemiBold)
-        self.f_sub = QFont()
-        self.f_sub.setPixelSize(px(13))
-        self.f_badge = QFont()
-        self.f_badge.setPixelSize(px(10))
-        self.f_badge.setWeight(QFont.Weight.Bold)
+
+        def font(n, weight=QFont.Weight.Normal):
+            f = QFont(self.view.font())
+            f.setPixelSize(fpx(n))
+            f.setWeight(weight)
+            return f
+        self.f_title = font(13.5, QFont.Weight.DemiBold)
+        self.f_sub = font(12)
+        self.f_badge = font(10, QFont.Weight.Bold)
+        self.f_btn = font(12, QFont.Weight.DemiBold)
+        self.fm_title, self.fm_sub = QFontMetrics(self.f_title), QFontMetrics(self.f_sub)
+        self.fm_badge = QFontMetrics(self.f_badge)
+        fm = QFontMetrics(self.f_btn)
+        self.btn_w = {k: fm.horizontalAdvance(txt) + px(36) for k, txt in self.btn_text.items()}
 
     def sizeHint(self, option, index):
         return QSize(option.rect.width(), row_h())
 
-    @staticmethod
-    def regions(rect: QRect) -> dict:
-        cy = rect.center().y()
+    def regions(self, rect: QRect) -> dict:
+        """Qator qismlari. Keng qatorda "Tinglash" va "Yuklash" yozuvli, tor qatorda - faqat belgi."""
+        self._fonts()
+        cy = rect.center().y() + 1
         x = rect.left() + px(12)
-        cv = px(48)
-        r = {"check": QRect(x, cy - px(10), px(20), px(20)),
-             "cover": QRect(x + px(34), rect.top() + (rect.height() - cv) // 2, cv, cv)}
+        cv, ck, b = px(40), px(18), px(30)
+        r = {"check": QRect(x, cy - ck // 2, ck, ck),
+             "cover": QRect(x + ck + px(11), rect.top() + (rect.height() - cv) // 2, cv, cv)}
+        wide = rect.width() > px(780)
         right = rect.right() - px(8)
-        b = px(36)
-        r["more"] = QRect(right - b, cy - b // 2, b, b)
-        r["dl"] = QRect(right - b * 2 - px(4), cy - b // 2, b, b)
-        r["play"] = QRect(right - b * 3 - px(8), cy - b // 2, b, b)
-        status_w = px(170) if rect.width() > px(760) else px(120) if rect.width() > px(560) else px(80)
-        r["status"] = QRect(r["play"].left() - px(8) - status_w, rect.top(), status_w, rect.height())
-        tx = r["cover"].right() + px(16)
-        r["text"] = QRect(tx, rect.top() + px(10), max(1, r["status"].left() - tx - px(12)),
-                          rect.height() - px(20))
+        for key in ("more", "dl", "play"):
+            w = self.btn_w[key] if wide and key in self.btn_w else b
+            r[key] = QRect(right - w, cy - b // 2, w, b)
+            right -= w + px(6)
+        status_w = px(170) if rect.width() > px(900) else px(130) if rect.width() > px(600) else px(90)
+        r["status"] = QRect(right - px(6) - status_w, rect.top(), status_w, rect.height())
+        tx = r["cover"].right() + px(12)
+        r["text"] = QRect(tx, rect.top(), max(1, r["status"].left() - tx - px(10)), rect.height())
         return r
+
+    def _status(self, tr, st, have, width: int) -> tuple[str, str, float | None]:
+        """Holat ustuni: (matn, rang kaliti, progress yoki None)."""
+        if have == "missing" and (not st or st[0] in (ST_DONE, ST_SKIP)):
+            text = t("file_missing")
+            return (text if self.fm_sub.horizontalAdvance(text) <= width else t("file_missing_short")), "warn", None
+        if st:
+            status, progress, msg = st
+            if status == ST_RUN:
+                text = f"{t('st_run')} {int(progress * 100)}%"
+                if self.fm_sub.horizontalAdvance(text) > width:
+                    text = f"{int(progress * 100)}%"
+                return text, "text", progress
+            if status in ST_LOOK:
+                pre, key, col = ST_LOOK[status]
+                return pre + t(key), col, None
+            if status == ST_SKIP:
+                return msg or t("st_skip"), "text2", None
+        if have == "ok":
+            return t("downloaded_mark"), "ok", None
+        return tr.duration or "", "text2", None
 
     def paint(self, p: QPainter, option, index):
         tr: Track = index.data(TrackRole)
-        self._fonts()
         rect = option.rect
         rg = self.regions(rect)
         p.save()
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         hover = bool(option.state & QStyle.StateFlag.State_MouseOver)
         playing = self.ctx.playing_id() == tr.video_id
-        if hover or tr.checked or playing:
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(qc("sel") if not hover else qc("hover"))
-            p.drawRoundedRect(QRectF(rect).adjusted(2, 1, -2, -1), 8, 8)
+        left_text = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
 
-        # checkbox
+        # fon va qatorlar orasidagi chiziq
+        p.setPen(Qt.PenStyle.NoPen)
+        if index.row():
+            p.fillRect(QRect(rect.left() + px(10), rect.top(), rect.width() - px(20), 1), qc("border"))
+        if hover or tr.checked or playing:
+            p.setBrush(qc("accent_soft" if tr.checked else "surface2"))
+            p.drawRoundedRect(QRectF(rect).adjusted(2, 2, -2, -1), px(8), px(8))
+        if playing:
+            p.setBrush(qc("accent"))
+            p.drawRoundedRect(QRectF(rect.left() + 2, rect.top() + px(12), px(3), rect.height() - px(24)), 1.5, 1.5)
+
+        # belgilash katagi
         cb = QRectF(rg["check"]).adjusted(1, 1, -1, -1)
         if tr.checked:
-            p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(qc("accent"))
-            p.drawRoundedRect(cb, 4, 4)
-            p.drawPixmap(cb.toRect(), icons.pixmap("check", "#ffffff", 18))
+            p.drawRoundedRect(cb, px(4), px(4))
+            p.drawPixmap(cb.toRect(), icons.pixmap("check", C["accent_fg"], 18))
         else:
-            p.setPen(QPen(qc("text2"), 1.6))
-            p.setBrush(Qt.BrushStyle.NoBrush)
-            p.drawRoundedRect(cb.adjusted(1, 1, -1, -1), 4, 4)
+            p.setPen(QPen(qc("text3"), 1.3))
+            p.setBrush(qc("surface"))
+            p.drawRoundedRect(cb.adjusted(0.5, 0.5, -0.5, -0.5), px(4), px(4))
 
         # muqova
-        pm = ImageLoader.instance().get(tr.thumb)
-        draw_image(p, QRectF(rg["cover"]), pm, 4)
+        cover = QRectF(rg["cover"])
+        draw_image(p, cover, ImageLoader.instance().get(tr.thumb), px(7))
         if playing:
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(QColor(0, 0, 0, 120))
-            p.drawRoundedRect(QRectF(rg["cover"]), 4, 4)
+            p.drawRoundedRect(cover, px(7), px(7))
             q = rg["cover"].width() // 4
             p.drawPixmap(rg["cover"].adjusted(q, q, -q, -q), icons.pixmap("play", "#ffffff", px(24)))
 
-        # badgelar
-        badges = []
-        if tr.version:
-            badges.append(tr.version)
-        if tr.is_video:
-            badges.append(t("badge_video"))
-        badges += getattr(tr, "badges", [])
-        fm_b = QFontMetrics(self.f_badge)
+        # nom + belgilar (REMIX, KLIP...)
+        badges = [b for b in (tr.version, t("badge_video") if tr.is_video else "", *getattr(tr, "badges", [])) if b]
+        fm_t, fm_s, fm_b = self.fm_title, self.fm_sub, self.fm_badge
         badges_w = sum(fm_b.horizontalAdvance(b) + px(14) for b in badges)
-
         tx = rg["text"]
-        fm_t = QFontMetrics(self.f_title)
         if tx.width() - badges_w < px(60):
             badges, badges_w = [], 0           # tor joy: nom muhimroq
-        title = fm_t.elidedText(tr.title, Qt.TextElideMode.ElideRight, max(px(20), tx.width() - badges_w))
+        h1, h2 = fm_t.height(), fm_s.height()
+        top = tx.top() + (tx.height() - h1 - h2 - px(2)) // 2
+        title = fm_t.elidedText(row_title(tr), Qt.TextElideMode.ElideRight, max(px(20), tx.width() - badges_w))
         p.setFont(self.f_title)
-        p.setPen(QColor(C["accent"] if playing else C["text"]))
-        title_rect = QRect(tx.left(), tx.top(), tx.width(), px(22))
-        p.drawText(title_rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, title)
+        p.setPen(qc("accent" if playing else "text"))
+        p.drawText(QRect(tx.left(), top, tx.width(), h1), left_text, title)
         bx = tx.left() + fm_t.horizontalAdvance(title) + px(8)
         p.setFont(self.f_badge)
+        bh = fm_b.height() + px(2)
         for b in badges:
-            w = fm_b.horizontalAdvance(b) + px(10)
-            br = QRectF(bx, tx.top() + px(3), w, px(16))
+            br = QRectF(bx, top + (h1 - bh) / 2, fm_b.horizontalAdvance(b) + px(10), bh)
             p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(qc("badge"))
-            p.drawRoundedRect(br, 3, 3)
+            p.setBrush(qc("surface3"))
+            p.drawRoundedRect(br, px(4), px(4))
             p.setPen(qc("text2"))
             p.drawText(br, Qt.AlignmentFlag.AlignCenter, b)
-            bx += w + px(4)
+            bx += br.width() + px(4)
 
         parts = [tr.artist_text]
         if tr.views:
@@ -240,67 +283,50 @@ class TrackDelegate(QStyledItemDelegate):
             parts.append(v if any(ch.isalpha() and ch not in "KMBkmb" for ch in v) else f"{v} {t('views')}")
         if tr.album and tr.album.lower() != tr.title.lower():
             parts.append(tr.album)
-        sub = " • ".join(x for x in parts if x)
         p.setFont(self.f_sub)
         p.setPen(qc("text2"))
-        fm_s = QFontMetrics(self.f_sub)
-        p.drawText(QRect(tx.left(), tx.top() + px(23), tx.width(), px(20)),
-                   Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                   fm_s.elidedText(sub, Qt.TextElideMode.ElideRight, tx.width()))
+        p.drawText(QRect(tx.left(), top + h1 + px(2), tx.width(), h2), left_text,
+                   fm_s.elidedText(" • ".join(x for x in parts if x), Qt.TextElideMode.ElideRight, tx.width()))
 
         # holat
-        st = self.ctx.state(tr.video_id)
         sr = rg["status"]
-        text, col, prog = "", C["text2"], None
-        have = self.ctx.file_state(tr)
-        if have == "missing" and (not st or st[0] in (ST_DONE, ST_SKIP)):
-            text = t("file_missing")
-            if fm_s.horizontalAdvance(text) > sr.width():
-                text = t("file_missing_short")
-        elif st:
-            status, progress, msg = st
-            if status == ST_RUN:
-                text, col, prog = f"{t('st_run')} {int(progress * 100)}%", C["text"], progress
-            elif status == ST_WAIT:
-                text = t("st_wait")
-            elif status == ST_DONE:
-                text, col = "✓ " + t("st_done"), C["ok"]
-            elif status == ST_ERR:
-                text, col = "⚠ " + t("st_error"), C["err"]
-            elif status == ST_SKIP:
-                text = msg or t("st_skip")
-            elif status == ST_CANCEL:
-                text = t("st_cancel")
-        if not text and have == "ok":
-            text, col = t("downloaded_mark"), C["ok"]
-        if not text and tr.duration:
-            text = tr.duration
+        text, col, prog = self._status(tr, self.ctx.state(tr.video_id), self.ctx.file_state(tr), sr.width())
         if text:
-            p.setFont(self.f_sub)
-            p.setPen(QColor(col))
+            p.setPen(qc(col))
             p.drawText(sr.adjusted(0, 0, 0, -px(8) if prog is not None else 0),
                        Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
                        fm_s.elidedText(text, Qt.TextElideMode.ElideRight, sr.width()))
         if prog is not None:
-            bw = min(px(110), sr.width())
-            bar = QRectF(sr.right() - bw, sr.center().y() + px(10), bw, px(4))
+            bw = min(px(120), sr.width())
+            bar = QRectF(sr.right() - bw, sr.center().y() + px(9), bw, px(4))
             p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(qc("chip_hover"))
+            p.setBrush(qc("press"))
             p.drawRoundedRect(bar, 2, 2)
             p.setBrush(qc("accent"))
-            p.drawRoundedRect(QRectF(bar.left(), bar.top(), bar.width() * max(0.02, prog), px(4)), 2, 2)
+            p.drawRoundedRect(QRectF(bar.left(), bar.top(), bar.width() * max(0.03, prog), bar.height()), 2, 2)
 
         # tugmalar
         mp = self.view.viewport().mapFromGlobal(QCursor.pos()) if hover else QPoint(-1, -1)
+        down = bool(QGuiApplication.mouseButtons() & Qt.MouseButton.LeftButton)
+        p.setFont(self.f_btn)
+        n = px(16)
         for key, name in (("play", "play"), ("dl", "download"), ("more", "more")):
             r = rg[key]
-            if r.contains(mp):
+            over = r.contains(mp)
+            fg = C["accent" if key == "play" else "text"]
+            if key == "more":
                 p.setPen(Qt.PenStyle.NoPen)
-                p.setBrush(qc("chip_hover"))
-                p.drawEllipse(QRectF(r))
-            colr = C["text"] if (hover or key == "more") else C["text3"]
-            m = r.width() * 2 // 9
-            p.drawPixmap(r.adjusted(m, m, -m, -m), icons.pixmap(name, colr, px(20)))
+                p.setBrush(qc("press" if down else "surface3") if over else Qt.BrushStyle.NoBrush)
+            else:
+                p.setPen(QPen(qc("text3" if over else "border"), 1))
+                p.setBrush(qc("press" if down else "surface3") if over else qc("surface"))
+            p.drawRoundedRect(QRectF(r).adjusted(0.5, 0.5, -0.5, -0.5), px(8), px(8))
+            wide = r.width() > r.height()
+            ix = r.left() + px(9) if wide else r.left() + (r.width() - n) // 2
+            p.drawPixmap(QRect(ix, r.top() + (r.height() - n) // 2, n, n), icons.pixmap(name, fg, n))
+            if wide:
+                p.setPen(QColor(fg))
+                p.drawText(r.adjusted(px(9) + n + px(4), 0, 0, 0), left_text, self.btn_text[key])
         p.restore()
 
     def editorEvent(self, event, model, option, index):
@@ -365,6 +391,7 @@ class TrackListView(QListView):
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        self.setObjectName("Tracks")
         self.setUniformItemSizes(True)
         self.setMouseTracking(True)
         self.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
@@ -389,6 +416,14 @@ class TrackListView(QListView):
         if idx.isValid():
             self.viewport().update(self.visualRect(idx))
 
+    def mousePressEvent(self, e):
+        super().mousePressEvent(e)
+        self.viewport().update()        # bosilgan tugma ko'rinishi
+
+    def mouseReleaseEvent(self, e):
+        super().mouseReleaseEvent(e)
+        self.viewport().update()
+
     def leaveEvent(self, e):
         super().leaveEvent(e)
         self.viewport().update()
@@ -411,26 +446,26 @@ class TrackPanel(QWidget):
         self.view.setItemDelegate(self.delegate)
         self.view.setModel(self.model)
 
-        self.btn_all = button(t("select_all"), icon_name="check")
-        self.btn_none = button(t("select_none"))
+        self.btn_all = button(t("select_all"), "Compact")
+        self.btn_none = button(t("select_none"), "Compact")
         self.cb_hide = QCheckBox(t("hide_versions"))
         self.cb_hide.setChecked(bool(settings.get("hide_versions_default")))
+        self.cb_hide.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.cb_hide.setVisible(show_filter)
         self.model.hide_versions = self.cb_hide.isChecked()
-        self.info = label("", "Muted")
+        self.info = label("", "Small")
         top = QHBoxLayout()
         top.setContentsMargins(0, 0, 0, 0)
         top.setSpacing(8)
         for w in (self.btn_all, self.btn_none):
             top.addWidget(w)
-        top.addSpacing(12)
+        top.addSpacing(4)
         top.addWidget(self.cb_hide)
         top.addStretch(1)
         top.addWidget(self.info)
 
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(10)
         lay.addLayout(top)
         lay.addWidget(self.view, 1)
 
@@ -449,7 +484,7 @@ class TrackPanel(QWidget):
 
     def apply_scale(self):
         self.view.apply_scale()
-        self.layout().setSpacing(px(10))
+        self.layout().setSpacing(px(8))
 
     def _update_info(self):
         n_all, n = len(self.model.all), len(self.model.rows)
@@ -459,7 +494,7 @@ class TrackPanel(QWidget):
         self.info.setText(txt)
 
     def _menu(self, tr: Track, pos: QPoint):
-        m = QMenu(self)
+        m = menu(self)
         m.addAction(icons.icon("download", C["text"], 18), t("m_download"),
                     lambda: self.download_requested.emit([tr], None))
         m.addAction(t("m_force"), lambda: self.download_requested.emit([tr], True))
@@ -501,27 +536,24 @@ class ActionBar(QFrame):
         self.cb_num = QCheckBox(t("numbering"))
         self.cb_num.setChecked(bool(settings.get("numbering_default")))
         self.cb_force = QCheckBox(t("force"))
-        self.btn_sel = button(t("dl_selected"), "Primary", "download")
-        self.btn_all = button(t("dl_all"), None, "download")
+        for cb in (self.cb_zip, self.cb_num, self.cb_force):
+            cb.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self.btn_sel = button(t("dl_selected"), "Primary")
+        self.btn_all = button(t("dl_all"))
         self.opts = QWidget()
         ol = QHBoxLayout(self.opts)
         ol.setContentsMargins(0, 0, 0, 0)
-        ol.setSpacing(16)
         for w in (self.cb_zip, self.cb_num, self.cb_force):
             ol.addWidget(w)
         self.row1 = QHBoxLayout()
-        self.row1.setSpacing(16)
         self.row1.addWidget(self.count)
-        self.row1.addStretch(1)
         self.row1.addWidget(self.opts)
-        self.row1.addSpacing(8)
+        self.row1.addStretch(1)
         self.row1.addWidget(self.btn_all)
         self.row1.addWidget(self.btn_sel)
         self.row2 = QHBoxLayout()
         self.row2.setContentsMargins(0, 0, 0, 0)
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(24, 10, 24, 10)
-        lay.setSpacing(8)
         lay.addLayout(self.row1)
         lay.addLayout(self.row2)
         self._two_rows = False
@@ -530,10 +562,10 @@ class ActionBar(QFrame):
         self.set_count(0)
 
     def apply_scale(self):
-        self.layout().setContentsMargins(px(24), px(10), px(24), px(10))
-        self.layout().setSpacing(px(8))
-        self.row1.setSpacing(px(16))
-        self.opts.layout().setSpacing(px(16))
+        self.layout().setContentsMargins(px(12), px(7), px(8), px(7))
+        self.layout().setSpacing(px(5))
+        self.row1.setSpacing(px(12))
+        self.opts.layout().setSpacing(px(12))
         self._relayout()
 
     def resizeEvent(self, e):
@@ -542,7 +574,7 @@ class ActionBar(QFrame):
 
     def _relayout(self):
         need = (self.count.sizeHint().width() + self.opts.sizeHint().width() + self.btn_all.sizeHint().width()
-                + self.btn_sel.sizeHint().width() + px(48 + 16 * 4 + 40))
+                + self.btn_sel.sizeHint().width() + px(20 + 12 * 4) + 2)
         two = self.width() < need
         if two != self._two_rows:
             self._two_rows = two
@@ -555,7 +587,7 @@ class ActionBar(QFrame):
                     it = self.row2.takeAt(0)
                     if it.widget() is None:
                         del it
-                self.row1.insertWidget(2, self.opts)
+                self.row1.insertWidget(1, self.opts)
 
     def attach(self, panel: TrackPanel):
         self.panel = panel

@@ -12,7 +12,7 @@ from __future__ import annotations
 from PySide6.QtCore import QSize
 
 BASE_W, BASE_H = 1280, 800          # shu oyna o'lchamida masshtab 1.0 (avvalgi dizayn)
-MIN_SCALE, MAX_SCALE = 0.75, 1.8
+MIN_SCALE, MAX_SCALE = 0.85, 1.8
 SCALE_STEP = 0.05
 MIN_W, MIN_H = 800, 550             # eng kichik oyna (hamma narsa sig'adi, MIN_SCALE da)
 

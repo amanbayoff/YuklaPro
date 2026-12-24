@@ -200,3 +200,123 @@ def test_elide_label_link_keeps_html_valid(qapp):
     assert not lb.is_elided() and lb.toolTip() == "ochish"
     lb.setText("oddiy")                                 # oddiy matnga qaytish - HTML qolmaydi
     assert QLabel.text(lb) == "oddiy"
+
+
+# ---------------------------------------------------------------- 2.0.0: yangi dizayn
+class _Theme:
+    def __init__(self, qapp, mode="dark"):
+        from ui.theme import ThemeManager
+        self.settings = _S(theme=mode)
+        self.tm = ThemeManager(qapp, self.settings)
+
+
+def test_dialogs_enter_and_escape(qapp, monkeypatch):
+    from PySide6.QtCore import Qt, QTimer
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication, QDialog
+    from ui.about_dialog import AboutDialog
+    from ui.report_dialog import ReportDialog
+    from ui.whats_new import WhatsNewDialog
+    from ui.widgets import ask
+    _Theme(qapp)
+
+    def key(k):
+        QTimer.singleShot(100, lambda: QTest.keyClick(QApplication.activeModalWidget(), k))
+    for k, want in ((Qt.Key.Key_Return, True), (Qt.Key.Key_Escape, False)):
+        key(k)
+        assert ask(None, "Sarlavha", "Savol?") is want
+    for make in (AboutDialog, lambda: WhatsNewDialog([])):
+        for k in (Qt.Key.Key_Return, Qt.Key.Key_Escape):
+            d = make()
+            d.show()
+            assert _wait(qapp, d.isVisible)
+            QTest.keyClick(d.focusWidget() or d, k)
+            assert not d.isVisible(), (type(d).__name__, k)
+    calls = []
+    monkeypatch.setattr(ReportDialog, "submit", lambda self, log: calls.append(("submit", log)))
+    monkeypatch.setattr(ReportDialog, "choose_images", lambda self: calls.append("images"))
+    d = ReportDialog()
+    d.show()
+    QTest.keyClick(d.name, Qt.Key.Key_Return)           # maydonda Enter - yuborish, rasm tanlash oynasi emas
+    assert calls == [("submit", False)]
+    QTest.keyClick(d.name, Qt.Key.Key_Escape)
+    assert not d.isVisible() and d.result() == QDialog.DialogCode.Rejected
+
+
+def test_batch_card_cancel_text_and_theme_colors(qapp, tmp_path):
+    from app.i18n import t
+    from app.models import ST_CANCEL, ST_DONE, ST_ERR
+    from app.downloader import Batch
+    from ui.downloads_page import BatchCard
+    from ui.theme import DARK, LIGHT
+    th = _Theme(qapp)
+    b = Batch(id="b", name="B", items=[_item(x) for x in _songs(3)], zip=False, numbering=False, force=False,
+              out_dir=str(tmp_path), kbps=320, translit=False, max_len=100, parallel=1)
+    for it, st, msg in zip(b.items, (ST_CANCEL, ST_ERR, ST_DONE), (t("st_cancelled"), "Sabab", "")):
+        it.status, it.message = st, msg
+    card = BatchCard(b, None)
+    rows = [card.items[i.track.video_id] for i in b.items]
+    assert rows[0].text(2) == t("st_cancel")            # "bekor qilindi — bekor qilindi" emas
+    assert rows[1].text(2) == t("st_error") + " — Sabab"
+    assert rows[2].foreground(2).color().name() == DARK["ok"]
+    th.tm.set_mode("light")
+    _page_theme(card)
+    assert rows[2].foreground(2).color().name() == LIGHT["ok"] and rows[1].foreground(2).color().name() == LIGHT["err"]
+
+
+def _item(track):
+    from app.downloader import Item
+    return Item(track=track)
+
+
+def _page_theme(card):
+    """DownloadsPage.refresh_theme bitta karta bilan (sahifaning o'zi butun ilovani talab qiladi)."""
+    from types import SimpleNamespace
+    from ui.downloads_page import DownloadsPage
+    DownloadsPage.refresh_theme(SimpleNamespace(cards={"b": card}, refresh_history=lambda: None))
+
+
+def test_link_color_follows_theme(qapp):
+    from PySide6.QtWidgets import QLabel
+    from ui.theme import DARK, LIGHT
+    from ui.widgets import ElideLabel
+    th = _Theme(qapp)
+    lb = ElideLabel("")
+    lb.set_link("file:///x", "yo'l", "text2")
+    lb.show()
+    assert DARK["text2"] in QLabel.text(lb)
+    th.tm.set_mode("light")
+    qapp.processEvents()
+    assert LIGHT["text2"] in QLabel.text(lb)
+
+
+def test_qss_images_survive_cleanup(qapp, tmp_path, monkeypatch):
+    """QSS belgilari (strelka, ✓) kesh papkasida: "Tozalash" ularni o'chirsa, ochiq oynada belgilar yo'qolardi."""
+    import tempfile
+    from app import cleanup
+    from ui.theme import DARK, LIGHT, _indicator_images
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "l"))
+    monkeypatch.setenv("APPDATA", str(tmp_path / "a"))
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    files = [f for c in (DARK, LIGHT) for f in _indicator_images(c).values()]
+    junk = os.path.join(os.path.dirname(files[0]), "img", "x.bin")
+    os.makedirs(os.path.dirname(junk), exist_ok=True)
+    with open(junk, "wb") as f:
+        f.write(b"1" * 10)
+    for spot in cleanup.scan(set()):
+        cleanup.clean(spot)
+    assert len(files) == 6 and all(os.path.isfile(f) for f in files) and not os.path.exists(junk)
+
+
+def test_long_checkbox_wraps_and_toggles_on_text(qapp):
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+    from ui.widgets import CheckBox
+    _Theme(qapp)
+    cb = CheckBox("Juda uzun sozlama nomi " * 6)
+    cb.setFixedWidth(200)
+    cb.show()
+    qapp.processEvents()
+    assert cb.heightForWidth(200) > 3 * cb.fontMetrics().height() and cb.accessibleName()
+    QTest.mouseClick(cb, Qt.MouseButton.LeftButton, pos=QPoint(150, cb.height() - 4))
+    assert cb.isChecked()

@@ -3,10 +3,10 @@ from __future__ import annotations
 
 import os
 
-from PySide6.QtCore import QEvent, QSize, Qt, QTimer
+from PySide6.QtCore import QEvent, Qt, QTimer
 from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import (QButtonGroup, QHBoxLayout, QLineEdit, QMainWindow, QMessageBox,
-                               QVBoxLayout, QWidget)
+                               QToolButton, QVBoxLayout, QWidget)
 
 from app import media
 from app.i18n import t
@@ -14,9 +14,9 @@ from app.paths import asset
 from app.media import Media
 
 from . import icons, scale
-from .scale import px
+from .scale import px, set_icon
 from .downloads_page import DownloadsPage
-from .sidebar import Sidebar
+from .sidebar import NavButton, Sidebar
 from .links_page import LinksPage
 from .pages import ArtistPage, HomePage, SearchPage
 from .player import MiniPlayer
@@ -25,10 +25,12 @@ from .async_util import run_async
 from .theme import C
 from .titlebar import DragArea, ResizeGrips, WindowButtons, frameless_flags, round_corners
 from .update_bar import UpdateBar
-from .widgets import CurrentStack, GradientBackground, Toast, ask, button, label, refresh_icons
+from .widgets import PLAYER_H, CurrentStack, Toast, ask, button, label, menu, refresh_icons
 
 HOME, SEARCH, ARTIST, DOWNLOADS, SETTINGS, LINKS = range(6)
 SIDE_W, RAIL_W = 232, 72      # yon panel: to'liq / yig'ilgan (faqat belgilar)
+TITLE_H, TOP_H = 34, 54       # sarlavha paneli va yuqori panel (qidiruv) balandligi
+NARROW_W = 960                # oyna bundan tor bo'lsa yon panel o'zi yig'iladi (sozlama o'zgarmaydi)
 WM_POWERBROADCAST, PBT_APMRESUMESUSPEND, PBT_APMRESUMEAUTOMATIC = 0x0218, 0x0007, 0x0012
 
 
@@ -53,27 +55,33 @@ class MainWindow(QMainWindow):
         self.resize(1320, 860)
         self.setMinimumSize(scale.MIN_W, scale.MIN_H)   # moslashuvchan: kichik oynada hammasi kichrayadi
 
-        root = GradientBackground()
+        root = QWidget()
         root.setObjectName("Root")
         self.setCentralWidget(root)
+
+        # ---- sarlavha paneli (butun kenglikda): belgi, nom, oyna tugmalari
+        self.titlebar = DragArea()
+        self.titlebar.setObjectName("TitleBar")
+        tb = QHBoxLayout(self.titlebar)
+        tb.setSpacing(0)
+        self.title_lay = tb
+        self.title_icon = label()
+        self.win_btns = WindowButtons(self)
+        tb.addWidget(self.title_icon)
+        tb.addWidget(label("YuklaPro"))
+        tb.addStretch(1)
+        tb.addWidget(self.win_btns)
 
         # ---- yon panel
         side = QWidget()
         side.setObjectName("Sidebar")
         side.setFixedWidth(SIDE_W)
         sl = QVBoxLayout(side)
-        sl.setContentsMargins(14, 18, 14, 18)
         self.side_lay = sl
-        sl.setSpacing(4)
         logo_w = DragArea()
         logo_row = QHBoxLayout(logo_w)
-        logo_row.setContentsMargins(10, 0, 0, 18)
         self.logo_row = logo_row
         self.logo_icon = label()
-        logo = QPixmap(asset("icon_small.png")).scaled(
-            60, 60, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
-        logo.setDevicePixelRatio(2.0)  # 30x30 logik o'lcham, yuqori DPI ekranda ham tiniq
-        self.logo_icon.setPixmap(logo)
         logo_row.addWidget(self.logo_icon)
         self.logo_text = label("YuklaPro", "Logo")
         logo_row.addWidget(self.logo_text)
@@ -84,9 +92,8 @@ class MainWindow(QMainWindow):
         for idx, key, ic in ((HOME, "nav_home", "home"), (SEARCH, "nav_search", "search"),
                              (LINKS, "nav_links", "link"),
                              (DOWNLOADS, "nav_downloads", "download"), (SETTINGS, "nav_settings", "settings")):
-            b = button("  " + t(key), "Nav", ic)
-            b.setIconSize(QSize(22, 22))
-            b.setCheckable(True)
+            b = NavButton("  " + t(key), ic)
+            set_icon(b, 20)
             b.setToolTip(t(key))          # tor ustunda (faqat belgilar) bo'lim nomi shu yerda
             b.setProperty("nav_text", "  " + t(key))
             self.nav.addButton(b, idx)
@@ -100,42 +107,37 @@ class MainWindow(QMainWindow):
         top = DragArea()
         top.setObjectName("TopBar")
         tl = QHBoxLayout(top)
-        tl.setContentsMargins(20, 14, 8, 6)
         self.top_lay = tl
         self.search = QLineEdit()
         self.search.setObjectName("Search")
         self.search.setPlaceholderText(t("search_ph"))
-        self.search.setMaximumWidth(560)
-        self.search.setMinimumWidth(320)
         self.search.setClearButtonEnabled(True)
-        self.search_action = self.search.addAction(icons.icon("search", C["text2"], 20),
-                                                   QLineEdit.ActionPosition.LeadingPosition)
-        self.btn_theme = button("", "Icon", tooltip=t("theme_toggle"))
-        self.btn_theme.setIconSize(QSize(22, 22))
-        self.btn_report = button("  " + t("report_btn"), "Link", "report", t("report_title"))
-        self.btn_quit = button("", "Icon", "power", t("quit_app_tip"))
+        # lupa - o'z tugmamiz: QLineEdit.addAction belgisi doim 16 px, masshtab bilan kattalashmaydi
+        self.btn_search = QToolButton()
+        self.btn_search.setObjectName("SearchIcon")
+        self.btn_search.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_search.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_search.setAccessibleName(t("nav_search"))
+        set_icon(self.btn_search, 18)
+        self.search_lay = QHBoxLayout(self.search)
+        self.search_lay.addWidget(self.btn_search)
+        self.search_lay.addStretch(1)
+        self.btn_theme = button("", "Box", tooltip=t("theme_toggle"))
+        self.btn_theme.setAccessibleName(t("theme_toggle"))
+        self.btn_report = button(t("report_btn"), None, "report", t("report_title"))
+        self.btn_report.setAccessibleName(t("report_btn"))
+        self.btn_quit = button("", "Box", "power", t("quit_app_tip"))
         self.btn_quit.setAccessibleName(t("quit_app"))
-        self.btn_quit.setIconSize(QSize(20, 20))
-        self.btn_menu = button("", "Icon", "menu", t("sidebar_toggle"))
-        self.btn_menu.setIconSize(QSize(22, 22))
+        self.btn_menu = button("", "Box", "menu", t("sidebar_toggle"))
+        self.btn_menu.setAccessibleName(t("sidebar_toggle"))
+        for b in (self.btn_theme, self.btn_report, self.btn_quit, self.btn_menu):
+            set_icon(b, 18)
         tl.addWidget(self.btn_menu)
-        tl.addSpacing(6)
-        tl.addWidget(self.search, 1)
+        tl.addWidget(self.search, 3)
         tl.addStretch(1)
         tl.addWidget(self.btn_report)
         tl.addWidget(self.btn_theme)
         tl.addWidget(self.btn_quit)
-        self.win_btns = WindowButtons(self)
-        wb = QVBoxLayout()
-        wb.setContentsMargins(8, 0, 0, 0)
-        wb.addWidget(self.win_btns)
-        wb.addStretch(1)
-        topw = QWidget()
-        tw = QHBoxLayout(topw)
-        tw.setContentsMargins(0, 0, 0, 0)
-        tw.setSpacing(0)
-        tw.addWidget(top, 1)
-        tw.addLayout(wb)
 
         # ---- sahifalar
         self.stack = CurrentStack()
@@ -152,14 +154,10 @@ class MainWindow(QMainWindow):
         content = QVBoxLayout()
         content.setContentsMargins(0, 0, 0, 0)
         content.setSpacing(0)
-        self.topw = topw
-        content.addWidget(topw)
+        self.topw = top
+        content.addWidget(top)
         self.update_bar = UpdateBar()
-        ub = QHBoxLayout()
-        ub.setContentsMargins(36, 4, 24, 4)
-        self.ub_lay = ub
-        ub.addWidget(self.update_bar)
-        content.addLayout(ub)
+        content.addWidget(self.update_bar)
         content.addWidget(self.stack, 1)
         mid = QHBoxLayout()
         mid.setContentsMargins(0, 0, 0, 0)
@@ -172,8 +170,10 @@ class MainWindow(QMainWindow):
         rl = QVBoxLayout(root)
         rl.setContentsMargins(0, 0, 0, 0)
         rl.setSpacing(0)
+        rl.addWidget(self.titlebar)
         rl.addLayout(mid, 1)
         rl.addWidget(self.player)
+        self._narrow = False
         self.sidebar = Sidebar(side, root, self.settings, SIDE_W, self, rail=RAIL_W)
         self.sidebar.changed.connect(self._sidebar_mode)
         self._sidebar_mode(self.sidebar.open)
@@ -190,7 +190,7 @@ class MainWindow(QMainWindow):
         # ---- ulanishlar
         self.nav.idClicked.connect(self.show_page)
         self.search.returnPressed.connect(self._do_search)
-        self.search_action.triggered.connect(self._do_search)
+        self.btn_search.clicked.connect(self._do_search)
         self.btn_theme.clicked.connect(self.theme.toggle)
         self.btn_report.clicked.connect(self.open_report)
         self.btn_quit.clicked.connect(self.quit_app)
@@ -241,6 +241,7 @@ class MainWindow(QMainWindow):
             w.setToolTip(t("about_title"))
             w.installEventFilter(self)
 
+        root.setFocus()        # ochilganda birinchi tugma fokusda turmasin (Tab bilan yuriladi)
         self._theme_changed()
         self._rescale(force=True)
         self.show_page(HOME)
@@ -295,9 +296,8 @@ class MainWindow(QMainWindow):
         p = self.player
         if getattr(self, "_closing", False) or (not p.has_media() and not force and not self.bg.active):
             return
-        from PySide6.QtWidgets import QMenu
         if self._tray_menu is None:
-            m = QMenu(self)
+            m = menu(self)
             self._tray_title = m.addAction("")
             self._tray_title.setEnabled(False)
             m.addSeparator()
@@ -305,11 +305,14 @@ class MainWindow(QMainWindow):
             self._tray_next = m.addAction(t("tray_next"), p.next)
             self._tray_prev = m.addAction(t("tray_prev"), p.prev)
             m.addSeparator()
-            m.addAction(t("tray_open"), self.bring_to_front)
-            m.addAction(t("report_btn"), self.open_report)
+            self._tray_icons = {"next": self._tray_next, "prev": self._tray_prev,
+                                "home": m.addAction(t("tray_open"), self.bring_to_front),
+                                "report": m.addAction(t("report_btn"), self.open_report)}
             m.addSeparator()
-            m.addAction(t("quit_app"), self.quit_app)
+            self._tray_icons["power"] = m.addAction(t("quit_app"), self.quit_app)
             self._tray_menu = m
+        for name, act in (*self._tray_icons.items(), ("pause" if p.is_playing else "play", self._tray_toggle)):
+            act.setIcon(icons.icon(name, C["text"], 18, C["off"]))
         title = " — ".join(x for x in p.display() if x)
         self._tray_title.setText(title[:60] or "YuklaPro")
         self._tray_toggle.setText(t("tray_pause") if p.is_playing else t("tray_play"))
@@ -408,15 +411,17 @@ class MainWindow(QMainWindow):
 
     def _theme_changed(self):
         refresh_icons(self)
-        self.btn_theme.setIcon(icons.icon("sun" if self.theme.is_dark() else "moon", C["text"], 22))
-        self.search_action.setIcon(icons.icon("search", C["text2"], 20))
+        self.btn_theme.setIcon(icons.icon("sun" if self.theme.is_dark() else "moon", C["text"], 20))
+        self.btn_search.setIcon(icons.icon("search", C["text2"], 24))
+        if self._tray_menu is not None:
+            self._update_tray(force=True)
         self.player.refresh_theme()
         self.win_btns.refresh()
         if self.mini is not None:
             self.mini.refresh_theme()
         for p in self.panels:
             p.view.viewport().update()
-        self.downloads.refresh_history()
+        self.downloads.refresh_theme()
         self.centralWidget().update()
 
     def _playing_changed(self, vid):
@@ -433,15 +438,10 @@ class MainWindow(QMainWindow):
 
     def _update_dl_badge(self, *_):
         running = [b for b in self.manager.batches if not b.finished]
-        txt = "  " + t("nav_downloads")
-        if running:
-            left = sum(1 for b in running for it in b.items if it.status in ("wait", "run", "net"))
-            txt += f"  ({left})"
+        left = sum(1 for b in running for it in b.items if it.status in ("wait", "run", "net"))
         b = self.nav_btns[DOWNLOADS]
-        b.setProperty("nav_text", txt)
-        b.setToolTip(txt.strip())
-        if self.sidebar.open:
-            b.setText(txt)
+        b.set_count(left)
+        b.setToolTip(t("nav_downloads") + (f" ({left})" if left else ""))
 
     def _sidebar_mode(self, open_: bool):
         """Yon panel: ochiq - belgi + nom; yig'ilgan - tor ustunda faqat belgilar (nom maslahatda)."""
@@ -494,8 +494,10 @@ class MainWindow(QMainWindow):
         self._power_left = int(self.power_delay)
         box = QMessageBox(self)
         box.setWindowTitle(t("power_title"))
-        box.setIcon(QMessageBox.Icon.Warning)
+        box.setIconPixmap(icons.pixmap("power", C["accent"], 36))
         self._power_now = box.addButton(t("power_now"), QMessageBox.ButtonRole.AcceptRole)
+        self._power_now.setObjectName("Primary")
+        self._power_now.style().polish(self._power_now)
         box.addButton(t("cancel"), QMessageBox.ButtonRole.RejectRole)
         box.setModal(False)
         box.finished.connect(self._power_closed)
@@ -581,6 +583,10 @@ class MainWindow(QMainWindow):
     def resizeEvent(self, e):
         super().resizeEvent(e)
         self.grips.update()
+        narrow = self.width() < NARROW_W
+        if narrow != self._narrow:
+            self._narrow = narrow
+            self.sidebar.set_open(not narrow and bool(self.settings.get("sidebar_open")), animate=False, save=False)
         self._fit_top()
         if hasattr(self, "_scale_timer"):
             self._scale_timer.start()
@@ -596,18 +602,27 @@ class MainWindow(QMainWindow):
         """Masshtab o'zgardi: o'lchamlari kodda berilgan joylar (kengliklar, belgilar, muqovalar) yangilanadi.
         Shriftlar va QSS o'lchamlari ThemeManager.set_scale da."""
         self.sidebar.set_widths(px(SIDE_W), px(RAIL_W))
-        self.side_lay.setContentsMargins(px(14), px(18), px(14), px(18))
+        self.side_lay.setContentsMargins(px(9), px(14), px(9), px(12))
         self.side_lay.setSpacing(px(4))
-        self.logo_row.setContentsMargins(px(10), 0, 0, px(18))
-        n = px(30)
-        logo = QPixmap(asset("icon_small.png")).scaled(
-            n * 2, n * 2, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
-        logo.setDevicePixelRatio(2.0)
-        self.logo_icon.setPixmap(logo)
-        self.top_lay.setContentsMargins(px(20), px(14), px(8), px(6))
-        self.ub_lay.setContentsMargins(px(36), px(4), px(24), px(4))
-        self.search.setMaximumWidth(px(560))
+        self.logo_row.setContentsMargins(px(8), px(2), 0, px(14))
+        self.logo_row.setSpacing(px(10))
+        for lb, n in ((self.logo_icon, px(30)), (self.title_icon, px(18))):
+            logo = QPixmap(asset("icon_small.png")).scaled(
+                n * 2, n * 2, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
+            logo.setDevicePixelRatio(2.0)     # yuqori DPI ekranda ham tiniq
+            lb.setPixmap(logo)
+        self.titlebar.setFixedHeight(px(TITLE_H))
+        self.title_lay.setContentsMargins(px(12), 0, 0, 1)
+        self.title_lay.setSpacing(px(8))
+        self.topw.setFixedHeight(px(TOP_H))
+        self.top_lay.setContentsMargins(px(18), 0, px(18), 1)
+        self.top_lay.setSpacing(px(9))
+        self.search.setMaximumWidth(px(510))
         self.search.setMinimumWidth(px(140))
+        self.search_lay.setContentsMargins(px(8), 0, 0, 0)
+        self.search.setTextMargins(px(28), 0, 0, 0)
+        self.player.setFixedHeight(px(PLAYER_H))
+        self.update_bar.apply_scale()
         self.win_btns.apply_scale()
         self.player.apply_scale()
         for i in range(self.stack.count()):
@@ -625,10 +640,13 @@ class MainWindow(QMainWindow):
         """Tor oynada "Muammo haqida xabar" faqat belgi bo'lib qoladi (yuqori panel kesilmasin)."""
         if not hasattr(self, "btn_report"):
             return
-        wide = self.width() - self.side.width() >= px(900)
-        txt = "  " + t("report_btn") if wide else ""
+        wide = self.width() - self.side.width() >= px(820)
+        txt = " " + t("report_btn") if wide else ""
         if self.btn_report.text() != txt:
             self.btn_report.setText(txt)
+            self.btn_report.setObjectName("" if wide else "Box")
+            self.btn_report.style().unpolish(self.btn_report)
+            self.btn_report.style().polish(self.btn_report)
 
     def changeEvent(self, e):
         super().changeEvent(e)

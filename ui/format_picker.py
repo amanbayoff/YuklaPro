@@ -35,13 +35,11 @@ class FormatPicker(QWidget):
         self.kbps = QComboBox()
         for k in KBPS:
             self.kbps.addItem(f"{k} kbps", k)
-        for cb in (self.mode, self.height_, self.container, self.afmt, self.kbps):
+        for cb, key in ((self.mode, "fmt_type"), (self.height_, "fmt_quality"), (self.container, "fmt_container"),
+                        (self.afmt, "fmt_container"), (self.kbps, "fmt_bitrate")):
             cb.setMinimumWidth(0)
-        self.mode.setToolTip(t("fmt_type"))
-        self.height_.setToolTip(t("fmt_quality"))
-        self.container.setToolTip(t("fmt_container"))
-        self.afmt.setToolTip(t("fmt_container"))
-        self.kbps.setToolTip(t("fmt_bitrate"))
+            cb.setToolTip(t(key))
+            cb.setAccessibleName(t(key))
 
         lay = QHBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)

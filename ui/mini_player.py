@@ -4,16 +4,15 @@ ishlaydi."""
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QGuiApplication
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QVBoxLayout
+from PySide6.QtGui import QGuiApplication, QPainter
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QStyle, QStyleOption, QVBoxLayout
 
 from app.i18n import t
 
-from . import icons
-from .scale import px
-from .theme import C
+from .player import Cover
+from .scale import apply_icons, px, set_icon
 from .titlebar import start_move
-from .widgets import ElideLabel, button
+from .widgets import ElideLabel, button, refresh_icon
 
 MARGIN = 16
 
@@ -29,23 +28,26 @@ class MiniPlayer(QFrame):
         self.setWindowTitle("YuklaPro")
         self.setWindowFlags(Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint
                             | Qt.WindowType.WindowStaysOnTopHint)
-        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)    # yumaloq burchaklar
+        self.cover = Cover()
         self.title = ElideLabel("", "H3")
-        self.sub = ElideLabel("", "Muted")
+        self.sub = ElideLabel("", "Small")
         self.btn_prev = button("", "Icon", "prev", t("mini_prev"))
-        self.btn_play = button("", "Icon", "play", t("mini_play"))
+        self.btn_play = button("", "Play", "play", t("mini_play"))
         self.btn_next = button("", "Icon", "next", t("mini_next"))
         self.btn_stop = button("", "Icon", "stop", t("mini_stop"))
         self.btn_restore = button("", "Icon", "win_max", t("mini_restore"))
         self.btn_quit = button("", "Icon", "power", t("quit_app"))
-        self.btn_restore.setAccessibleName(t("mini_restore"))
-        self.btn_quit.setAccessibleName(t("quit_app"))
+        for b in (self.btn_prev, self.btn_play, self.btn_next, self.btn_stop, self.btn_restore, self.btn_quit):
+            b.setAccessibleName(b.toolTip())
+            set_icon(b, 18)
 
         lay = QVBoxLayout(self)
         self.lay = lay
         lay.setSpacing(2)
         top = QHBoxLayout()
-        top.setSpacing(4)
+        self.top_lay = top
+        top.addWidget(self.cover)
         info = QVBoxLayout()
         info.setSpacing(0)
         info.addWidget(self.title)
@@ -55,7 +57,7 @@ class MiniPlayer(QFrame):
         top.addWidget(self.btn_quit)
         lay.addLayout(top)
         ctr = QHBoxLayout()
-        ctr.setSpacing(4)
+        ctr.setSpacing(6)
         ctr.addStretch(1)
         for b in (self.btn_prev, self.btn_play, self.btn_next, self.btn_stop):
             ctr.addWidget(b)
@@ -69,19 +71,29 @@ class MiniPlayer(QFrame):
         self.btn_restore.clicked.connect(self.restore_requested)
         self.btn_quit.clicked.connect(self.quit_requested)
         player.state_changed.connect(self.sync)
+        self.setFocus()        # ochilganda birinchi tugmada fokus halqasi turmasin
         self.apply_scale()
         self.sync()
 
     def apply_scale(self):
-        m = px(10)
-        self.lay.setContentsMargins(m, px(8), m, px(8))
-        self.setFixedSize(px(340), px(112))
+        self.lay.setContentsMargins(px(12), px(9), px(9), px(9))
+        self.top_lay.setSpacing(px(8))
+        self.cover.set_size(px(38))
+        self.setFixedSize(px(340), px(116))
+        apply_icons(self)
+
+    def paintEvent(self, _e):
+        """Shaffof oynada fonni Qt o'zi chizmaydi: QSS dagi yumaloq fon va hoshiya shu yerda."""
+        opt = QStyleOption()
+        opt.initFrom(self)
+        self.style().drawPrimitive(QStyle.PrimitiveElement.PE_Widget, opt, QPainter(self), self)
 
     def sync(self):
         p = self.player
         title, sub = p.display()
         self.title.setText(title or t("player_idle"))
         self.sub.setText(sub)
+        self.cover.set_url(p.current.thumb if p.current is not None else "")
         playing = p.is_playing
         self.btn_play.setProperty("icon_name", "pause" if playing else "play")
         self.refresh_theme()
@@ -92,7 +104,7 @@ class MiniPlayer(QFrame):
 
     def refresh_theme(self):
         for b in (self.btn_prev, self.btn_play, self.btn_next, self.btn_stop, self.btn_restore, self.btn_quit):
-            b.setIcon(icons.icon(b.property("icon_name"), C["text"], 22))
+            refresh_icon(b)
 
     def place(self, screen=None):
         """Ekranning ish maydoni (vazifalar paneli chiqarib tashlangan) o'ng pastki burchagiga. screen - asosiy

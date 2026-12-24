@@ -410,5 +410,8 @@ pytest 171/6 skip, smoke 223/223. Qo'lda tekshirilmagan: haqiqiy music.youtube.c
       2-agent: kukilar nusxasi oqimdan keyin qolib eski hisob ishlatilardi; oflayn kutish urinishlarni sarflardi; uzoq
       yig'ilishdan keyin karta "qotgan" deb qayta ochilardi. Testlar: `tests/test_stream.py`, `widgets_ui2.py`, `test_180.py`.
       Cheklov: m3u8 (kam uchraydi) da surish aniq emas.
-- [ ] WP3. Yangi dizayn.
+- [x] WP3. Yangi dizayn: ranglar bitta joyda (`ui/theme.py` DARK/LIGHT, kontrast testda), sarlavha paneli, ixcham artistlar qatori,
+      davlat/top tanlovi ro'yxatda, sozlamalar chapdagi bo'limlar bilan, 960 px dan tor oynada yon panel o'zi yig'iladi.
+      2-agent: "bekor qilindi" ikki marta yozilmaydi, qidiruv lupasi masshtablanadi, mavzu almashganda navbat ranglari, havola
+      ranglari va Sozlamalardagi tanlov yangilanadi, hisobot oynasida Enter rasm tanlashni emas, yuborishni bosadi.
 - [ ] WP4. To'liq tekshiruv va optimizatsiya.

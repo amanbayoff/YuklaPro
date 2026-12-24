@@ -6,7 +6,7 @@ import os
 
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QColor, QDesktopServices
-from PySide6.QtWidgets import (QButtonGroup, QComboBox, QFileDialog, QFrame, QHBoxLayout, QHeaderView,
+from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QComboBox, QFileDialog, QFrame, QHBoxLayout, QHeaderView,
                                QProgressBar, QTreeWidget, QTreeWidgetItem,
                                QVBoxLayout, QWidget)
 
@@ -16,8 +16,9 @@ from app.models import ST_CANCEL, ST_DONE, ST_ERR, ST_FINAL, ST_NET, ST_PAUSE, S
 
 from .pages import ScrollPage
 from .theme import C
-from .scale import px
-from .widgets import CurrentStack, ElideLabel, ask, button, label, refresh_icon
+from .scale import px, set_icon
+from .track_list import row_title
+from .widgets import CurrentStack, ElideLabel, ask, button, label, refresh_icon, set_state
 
 _ST_KEY = {ST_WAIT: "st_wait", ST_RUN: "st_run", ST_DONE: "st_done", ST_ERR: "st_error",
            ST_SKIP: "st_skip", ST_CANCEL: "st_cancel", ST_PAUSE: "st_pause", ST_NET: "st_net"}
@@ -87,52 +88,53 @@ class BatchCard(QFrame):
         self.batch = batch
         self.manager = manager
         self.title = ElideLabel(batch.name, "H3")
-        self.state = label("", "Muted")
+        self.state = label("", "Tag")
         self.bar = QProgressBar()
         self.bar.setRange(0, 1000)
         self.stats = label("", "Small", wrap=True)  # ZIP yo'li uzun bo'lishi mumkin: kartani kengaytirmasin
-        self.btn_cancel = button(t("cancel"))
-        self.btn_retry = button(t("retry_failed"))
-        self.btn_open = button(t("open_folder"), "Primary", "folder")
+        self.btn_cancel = button(t("cancel"), "Compact")
+        self.btn_retry = button(t("retry_failed"), "Compact")
+        self.btn_open = button(t("open_folder"), "Compact")
         self.errors = label("", "Small", wrap=True)
+        set_state(self.errors, "state", "err")
         self.errors.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
 
         self.tree = QTreeWidget()
         self.tree.setObjectName("DlTree")
         self.tree.setColumnCount(4)
-        self.tree.setHeaderLabels(["#", t("songs"), "", ""])
+        self.tree.setHeaderHidden(True)
         self.tree.setRootIsDecorated(False)
+        self.tree.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        self.tree.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.tree.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.tree.setTextElideMode(Qt.TextElideMode.ElideRight)
         self.tree.setUniformRowHeights(True)
         hdr = self.tree.header()
         hdr.setStretchLastSection(False)
+        hdr.setMinimumSectionSize(1)
         hdr.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         hdr.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        hdr.setSectionResizeMode(2, QHeaderView.ResizeMode.Interactive)
-        self.tree.setColumnWidth(2, 400)
+        hdr.setSectionResizeMode(2, QHeaderView.ResizeMode.Fixed)
         hdr.setSectionResizeMode(3, QHeaderView.ResizeMode.Fixed)
-        self.tree.setColumnWidth(3, 44)
         self.items: dict[str, QTreeWidgetItem] = {}
         self.toggles: dict[str, object] = {}   # video_id -> ⏸/▶ tugmasi
         for i, it in enumerate(batch.items, 1):
-            row = QTreeWidgetItem([str(i), f"{it.track.artist_text} - {it.track.title}", "", ""])
+            row = QTreeWidgetItem([str(i), f"{it.track.artist_text} - {row_title(it.track)}", "", ""])
+            row.setTextAlignment(2, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             self.items[it.track.video_id] = row
             self.tree.addTopLevelItem(row)
-        self.tree.setFixedHeight(min(px(300), px(34) + px(30) * len(batch.items)))
         self.tree.setVisible(True)
-        self.btn_toggle = button("▾", "Link")
+        self.btn_toggle = button("", "Icon", "up", t("batch_toggle"))
+        self.btn_toggle.setAccessibleName(t("batch_toggle"))
+        set_icon(self.btn_toggle, 14)
         self.btn_toggle.clicked.connect(self._toggle_tree)
 
         top = QHBoxLayout()
+        top.setSpacing(8)
         top.addWidget(self.title, 1)
-        top.addSpacing(10)
-        top.addWidget(self.state)
-        top.addWidget(self.btn_cancel)
-        top.addWidget(self.btn_retry)
-        top.addWidget(self.btn_open)
-        top.addWidget(self.btn_toggle)
+        for w in (self.state, self.btn_cancel, self.btn_retry, self.btn_open, self.btn_toggle):
+            top.addWidget(w, 0, Qt.AlignmentFlag.AlignVCenter)
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(18, 14, 18, 14)
-        lay.setSpacing(8)
         lay.addLayout(top)
         lay.addWidget(self.bar)
         lay.addWidget(self.stats)
@@ -145,6 +147,23 @@ class BatchCard(QFrame):
         for it in batch.items:
             self.update_item(it.track.video_id)
         self.update_batch()
+        self.apply_scale()
+
+    def apply_scale(self):
+        self.layout().setContentsMargins(px(14), px(8), px(10), px(10))
+        self.layout().setSpacing(px(7))
+        self.tree.setColumnWidth(3, px(40))
+        self._fit()
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self._fit()
+
+    def _fit(self):
+        """Holat ustuni: kartaning yarmidan oshmaydi (qo'shiq nomiga joy qolsin). Balandlik - qatorlar soniga
+        qarab (qator balandligi uslub qo'llangandan keyin aniq bo'ladi)."""
+        self.tree.setColumnWidth(2, min(px(400), self.width() // 2))
+        self.tree.setFixedHeight(min(px(300), self.tree.sizeHintForRow(0) * len(self.items) + 2))
 
     def _sync_toggle(self, it, row):
         """⏸/▶ tugmasi faqat tugamagan elementlarda. Tugaganda olib tashlanadi: yashirish yetmaydi -
@@ -159,7 +178,7 @@ class BatchCard(QFrame):
         if tb is None:
             tb = button("", "Icon", "pause", tooltip=t("pause"))
             tb.setAccessibleName(t("pause"))
-            tb.setFixedSize(32, 26)
+            set_icon(tb, 14)
             tb.clicked.connect(lambda _=False, x=it: self._toggle(x))
             self.tree.setItemWidget(row, 3, tb)
             self.toggles[vid] = tb
@@ -173,7 +192,8 @@ class BatchCard(QFrame):
 
     def _toggle_tree(self):
         self.tree.setVisible(not self.tree.isVisible())
-        self.btn_toggle.setText("▾" if self.tree.isVisible() else "▸")
+        self.btn_toggle.setProperty("icon_name", "up" if self.tree.isVisible() else "down")
+        refresh_icon(self.btn_toggle)
 
     def _open(self):
         b = self.batch
@@ -190,7 +210,7 @@ class BatchCard(QFrame):
         det = item_detail(it)
         if det:
             txt += " · " + det
-        if it.message:
+        if it.message and it.message != txt:      # "bekor qilindi — bekor qilindi" bo'lmasin
             txt += f" — {it.message}"
         row.setText(2, txt)
         row.setToolTip(2, it.message or txt)
@@ -238,7 +258,6 @@ class BatchCard(QFrame):
             if len(errs) > 8:
                 lines.append(f"… +{len(errs) - 8}")
             self.errors.setText(t("errors_list") + "\n" + "\n".join(lines))
-            self.errors.setStyleSheet(f"color: {C['err']};")
             self.errors.show()
         else:
             self.errors.hide()
@@ -254,42 +273,48 @@ class DownloadsPage(ScrollPage):
         self.lay.addWidget(label(t("nav_downloads"), "H1"))
 
         tabs = QHBoxLayout()
+        tabs.setSpacing(4)
         self.grp = QButtonGroup(self)
-        self.tab_q = button(t("queue"), "Chip")
-        self.tab_h = button(t("history"), "Chip")
+        self.tab_q = button(t("queue"), "Tab")
+        self.tab_h = button(t("history"), "Tab")
         for i, b in enumerate((self.tab_q, self.tab_h)):
             b.setCheckable(True)
             self.grp.addButton(b, i)
             tabs.addWidget(b)
         self.tab_q.setChecked(True)
         tabs.addStretch(1)
-        tabs.addWidget(label(t("sort_by"), "Muted"))
         self.sort = QComboBox()
+        self.sort.setToolTip(t("sort_by"))
+        self.sort.setAccessibleName(t("sort_by"))
         for k in SORTS:
             self.sort.addItem(t("sort_" + k), k)
         cur = ctx.settings.get("dl_sort")
         self.sort.setCurrentIndex(SORTS.index(cur) if cur in SORTS else 0)
-        tabs.addWidget(self.sort)
-        tabs.addSpacing(8)
-        self.btn_pause_all = button(t("pause_all"), None, "pause")
-        self.btn_resume_all = button(t("resume_all"), None, "play")
-        self.btn_cancel_all = button(t("cancel_all"))
-        self.btn_clear = button(t("clear_finished"))
-        self.btn_folder = button(t("open_folder"), None, "folder")
+        self.btn_pause_all = button(t("pause_all"), "Compact", "pause")
+        self.btn_resume_all = button(t("resume_all"), "Compact", "play")
+        self.btn_cancel_all = button(t("cancel_all"), "Compact")
+        self.btn_clear = button(t("clear_finished"), "Compact")
+        self.btn_folder = button(t("open_folder"))
         self.btn_clear_hist = button(t("clear_history"))
-        for b in (self.btn_folder, self.btn_clear_hist):
-            tabs.addWidget(b)
-        self.lay.addLayout(tabs)
+        for b in (self.btn_pause_all, self.btn_resume_all):
+            set_icon(b, 14)
+        tabs.addWidget(self.btn_clear_hist)
+        tabs.addWidget(self.sort)
         # yuklash papkasi: shu yerning o'zida o'zgartirish mumkin
-        drow = QHBoxLayout()
+        folder = QFrame()
+        folder.setObjectName("ActionBar")
+        drow = QHBoxLayout(folder)
+        self.drow = drow
         drow.addWidget(label(t("s_folder") + ":", "Muted"))
-        self.dir_label = ElideLabel("", "Small")
+        self.dir_label = ElideLabel("")
         self.dir_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         drow.addWidget(self.dir_label, 1)
-        self.btn_change_dir = button(t("change_folder"), None, "folder")
+        self.btn_change_dir = button(t("change_folder"))
         self.btn_change_dir.clicked.connect(lambda: self.set_dir())
         drow.addWidget(self.btn_change_dir)
-        self.lay.addLayout(drow)
+        drow.addWidget(self.btn_folder)
+        self.lay.addWidget(folder)
+        self.lay.addLayout(tabs)
         self._show_dir()
         # navbat amallari alohida qatorda (bitta qatorga sig'maydi va sahifani kengaytirib yuboradi)
         self.qactions = QWidget()
@@ -305,7 +330,7 @@ class DownloadsPage(ScrollPage):
         qw = QWidget()
         self.qlay = QVBoxLayout(qw)
         self.qlay.setContentsMargins(0, 0, 0, 0)
-        self.qlay.setSpacing(14)
+        self.qlay.setSpacing(10)
         self.empty = label(t("no_downloads"), "Muted")
         self.qlay.addWidget(self.empty)
         self.qlay.addStretch(1)
@@ -331,7 +356,8 @@ class DownloadsPage(ScrollPage):
         h.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         h.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
         h.setSectionResizeMode(3, QHeaderView.ResizeMode.Interactive)
-        self.hist.setColumnWidth(3, 320)
+        h.setStretchLastSection(False)
+        self.hist.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.hist.itemDoubleClicked.connect(lambda it, _c: open_folder(it.data(0, Qt.ItemDataRole.UserRole)))
         self.stack.addWidget(self.hist)
         self.lay.addWidget(self.stack, 1)
@@ -355,6 +381,21 @@ class DownloadsPage(ScrollPage):
         for b in self.manager.batches:
             self._added(b)
         self._tab(0)
+
+    def apply_scale(self):
+        super().apply_scale()
+        self.drow.setContentsMargins(px(12), px(6), px(8), px(6))
+        self.drow.setSpacing(px(8))
+        for c in self.cards.values():
+            c.apply_scale()
+        self._fit()
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self._fit()
+
+    def _fit(self):
+        self.hist.setColumnWidth(3, self.width() * 3 // 10)
 
     def _ensure_dir(self):
         d = self.manager.out_dir()
@@ -458,6 +499,13 @@ class DownloadsPage(ScrollPage):
                 self.cards.pop(bid).deleteLater()
         self.empty.setVisible(not self.cards)
 
+    def refresh_theme(self):
+        """Mavzu/masshtab o'zgardi: qatorlarga qo'lda berilgan ranglar yangilanadi."""
+        for c in self.cards.values():
+            for vid in c.items:
+                c.update_item(vid)
+        self.refresh_history()
+
     def refresh_history(self):
         self._hist_stale = True
         if self.stack.currentIndex() == 1:
@@ -491,7 +539,7 @@ class DownloadsPage(ScrollPage):
                                   x.get("path", "")])
             if size < 0:
                 for col in range(4):
-                    it.setForeground(col, QColor(C["text3"]))
+                    it.setForeground(col, QColor(C["warn" if col == 2 else "text3"]))
             it.setTextAlignment(2, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             it.setData(0, Qt.ItemDataRole.UserRole, x.get("path", ""))
             it.setToolTip(3, x.get("path", ""))

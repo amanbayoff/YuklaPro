@@ -5,7 +5,7 @@ import datetime
 
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QPainter
-from PySide6.QtWidgets import (QButtonGroup, QHBoxLayout, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import QComboBox, QFrame, QHBoxLayout, QVBoxLayout, QWidget
 
 from app.errors import friendly
 from app.i18n import t
@@ -14,16 +14,16 @@ from .async_util import run_async
 from .carousel import Carousel
 from .images import ImageLoader
 from .track_list import ActionBar, TrackPanel
-from .scale import px
-from .widgets import ElideLabel, button, draw_image, label
+from .scale import px, set_icon
+from .widgets import ElideLabel, button, draw_image, label, set_state
 
 
 class ScrollPage(QWidget):
     """Sahifa: aylanmaydi (moslashuvchan oyna - hammasi oynaga sig'adi, ui/scale.py); faqat uzun qo'shiq
     ro'yxatlari o'z ichida aylanadi. Pastda doimiy ActionBar. (Nomi tarixiy: avval butun sahifa aylanardi.)"""
 
-    MARGINS = (36, 18, 36, 28)
-    SPACING = 18
+    MARGINS = (22, 14, 22, 12)
+    SPACING = 10
 
     def __init__(self, ctx, with_actions: bool = True, parent=None):
         super().__init__(parent)
@@ -31,20 +31,25 @@ class ScrollPage(QWidget):
         self.body = QWidget()
         self.body.setObjectName("ScrollBody")
         self.lay = QVBoxLayout(self.body)
-        self.lay.setContentsMargins(*self.MARGINS)
-        self.lay.setSpacing(self.SPACING)
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
         outer.addWidget(self.body, 1)
+        self.foot = QHBoxLayout()
+        outer.addLayout(self.foot)
         self.actions = None
         if with_actions:
-            self.actions = ActionBar(ctx.settings)
-            outer.addWidget(self.actions)
+            self._set_actions(ActionBar(ctx.settings))
+
+    def _set_actions(self, bar: ActionBar):
+        self.actions = bar
+        self.foot.addWidget(bar)
 
     def apply_scale(self):
         """Masshtab o'zgardi (MainWindow): chekkalar va oraliqlar."""
-        self.lay.setContentsMargins(*(px(m) for m in self.MARGINS))
+        left, top, right, bottom = (px(m) for m in self.MARGINS)
+        self.lay.setContentsMargins(left, top, right, px(self.SPACING) if self.actions else bottom)
+        self.foot.setContentsMargins(left, 0, right, bottom if self.actions else 0)
         self.lay.setSpacing(px(self.SPACING))
         if self.actions:
             self.actions.apply_scale()
@@ -78,8 +83,7 @@ class ScrollPage(QWidget):
 
     def show_loading(self, text: str | None = None, busy: bool = True):
         """busy=False - yakuniy xabar ("topilmadi"): aylanuvchi belgi chiqmaydi."""
-        self.status.setObjectName("Muted")
-        self.status.setStyleSheet("")
+        set_state(self.status, "state", "")
         self.status.setText(text or t("loading"))
         self.status.show()
         self.spinner.start() if busy else self.spinner.stop()
@@ -87,7 +91,7 @@ class ScrollPage(QWidget):
 
     def show_error(self, msg: str):
         self.status.setText("⚠ " + msg)
-        self.status.setStyleSheet("color: #ff5c5c;")
+        set_state(self.status, "state", "err")
         self.status.show()
         self.spinner.stop()
         self.btn_retry.show()
@@ -111,41 +115,32 @@ class HomePage(ScrollPage):
         if self.top not in TOP_CHOICES:
             self.top = 50
 
-        chips = QHBoxLayout()
-        chips.setSpacing(10)
-        self.cgroup = QButtonGroup(self)
-        for code in ("UZ", "KZ", "RU"):
-            b = button(t(f"country_{code}"), "Chip")
-            b.setCheckable(True)
-            b.setChecked(code == self.country)
-            b.setProperty("code", code)
-            self.cgroup.addButton(b)
-            chips.addWidget(b)
-        chips.addStretch(1)
-        self.tgroup = QButtonGroup(self)
-        for n in TOP_CHOICES:
-            b = button(f"Top {n}" if n else t("trend_chip"), "Chip")
-            if not n:
-                b.setToolTip(t("trend_tip"))
-            b.setCheckable(True)
-            b.setChecked(n == self.top)
-            b.setProperty("n", n)
-            self.tgroup.addButton(b)
-            chips.addWidget(b)
-        self.lay.addLayout(chips)
-
         self.h1 = ElideLabel(t("top_songs"), "H1")
-        self.src = ElideLabel("", "Muted")
+        self.src = ElideLabel("", "Small")
         titles = QVBoxLayout()
-        titles.setSpacing(2)
+        titles.setSpacing(1)
         titles.addWidget(self.h1)
         titles.addWidget(self.src)
-        self.btn_refresh = button("", "Icon", "reload", t("trend_refresh"))
+        self.cmb_country = QComboBox()
+        for code in ("UZ", "KZ", "RU"):
+            self.cmb_country.addItem(t(f"country_{code}"), code)
+        self.cmb_country.setCurrentIndex(max(0, self.cmb_country.findData(self.country)))
+        self.cmb_country.setAccessibleName(t("country"))
+        self.cmb_top = QComboBox()
+        for n in TOP_CHOICES:
+            self.cmb_top.addItem(f"Top {n}" if n else t("trend_chip"), n)
+        self.cmb_top.setItemData(self.cmb_top.count() - 1, t("trend_tip"), Qt.ItemDataRole.ToolTipRole)
+        self.cmb_top.setCurrentIndex(self.cmb_top.findData(self.top))
+        self.cmb_top.setAccessibleName(t("top_songs"))
+        self.btn_refresh = button("", "Box", "reload", t("trend_refresh"))
+        set_icon(self.btn_refresh, 18)
         self.btn_refresh.setAccessibleName(t("trend_refresh"))
         self.btn_refresh.clicked.connect(self.refresh)
         head = QHBoxLayout()
+        head.setSpacing(8)
         head.addLayout(titles, 1)
-        head.addWidget(self.btn_refresh)
+        for w in (self.cmb_country, self.cmb_top, self.btn_refresh):
+            head.addWidget(w)
         self.lay.addLayout(head)
         self.lay.addLayout(self.status_row())
 
@@ -158,16 +153,12 @@ class HomePage(ScrollPage):
         if self.actions:
             self.actions.download.connect(self._download)
 
-        self.cgroup.buttonClicked.connect(self._country)
-        self.tgroup.buttonClicked.connect(self._top)
+        self.cmb_country.activated.connect(self._country)
+        self.cmb_top.activated.connect(self._top)
         self.btn_retry.clicked.connect(self.load)
 
-    def resizeEvent(self, e):
-        super().resizeEvent(e)
-        self.artists.set_limit(int(self.height() * 0.17))   # kichik oynada ro'yxatga joy qolsin
-
-    def _country(self, b):
-        self.country = b.property("code")
+    def _country(self, _i):
+        self.country = self.cmb_country.currentData()
         self.ctx.settings.set("home_country", self.country)
         self.load()
 
@@ -175,8 +166,8 @@ class HomePage(ScrollPage):
     def trend(self) -> bool:
         return self.top == 0
 
-    def _top(self, b):
-        self.top = int(b.property("n"))
+    def _top(self, _i):
+        self.top = int(self.cmb_top.currentData())
         self.ctx.settings.set("home_top", self.top)
         self.load()
 
@@ -254,9 +245,6 @@ class SearchPage(ScrollPage):
         self.artists.item_clicked.connect(lambda d: ctx.open_artist(d["browseId"], d.get("name", "")))
         self.artists.hide()
         self.lay.addWidget(self.artists)
-        self.songs_h = label(t("songs"), "H2")
-        self.songs_h.hide()
-        self.lay.addWidget(self.songs_h)
         self.panel = self.make_panel()
         self.lay.addWidget(self.panel, 1)
         self.actions.download.connect(
@@ -285,7 +273,6 @@ class SearchPage(ScrollPage):
         else:
             self.hide_status()
         self.artists.set_items(arts)
-        self.songs_h.setVisible(bool(tracks))
         self.panel.set_tracks(tracks)
         self.panel.view.scrollToTop()
 
@@ -297,7 +284,7 @@ class SearchPage(ScrollPage):
 
 # ====================================================================== Artist
 class ArtistHeader(QWidget):
-    BASE = 168
+    BASE = 68
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -330,54 +317,50 @@ class ArtistPage(ScrollPage):
         self._req = 0
         self.browse_id = ""
         self.name = ""
-        self.btn_back = button(t("back"), "Link", "back")
+        self.btn_back = button(t("back"), None, "back")
+        set_icon(self.btn_back, 16)
         self.btn_back.clicked.connect(ctx.go_back)
-        self.lay.addWidget(self.btn_back, 0, Qt.AlignmentFlag.AlignLeft)
 
         self.photo = ArtistHeader()
         self.h1 = ElideLabel("", "H1")
-        self.sub = ElideLabel("", "Muted")
+        self.sub = ElideLabel("", "Small")
         self.btn_dl_all = button(t("dl_all"), "Primary", "download")
         self.btn_dl_all.clicked.connect(lambda: self.actions._all())
         info = QVBoxLayout()
-        info.setSpacing(6)
+        info.setSpacing(2)
         info.addStretch(1)
         info.addWidget(self.h1)
         info.addWidget(self.sub)
-        info.addSpacing(10)
-        info.addWidget(self.btn_dl_all, 0, Qt.AlignmentFlag.AlignLeft)
         info.addStretch(1)
-        head = QHBoxLayout()
-        head.setSpacing(28)
+        hero = QFrame()
+        hero.setObjectName("Card")
+        head = QHBoxLayout(hero)
+        self.hero_lay = head
+        head.addWidget(self.btn_back)
         head.addWidget(self.photo)
         head.addLayout(info, 1)
-        self.lay.addLayout(head)
+        head.addWidget(self.btn_dl_all)
+        self.lay.addWidget(hero)
         self.lay.addLayout(self.status_row())
 
-        self.albums = Carousel(t("albums_singles"))
+        self.albums = Carousel(t("albums_singles"), header=True)
         self.albums.item_clicked.connect(self._album_clicked)
         self.albums.hide()
         self.lay.addWidget(self.albums)
-        songs_head = QHBoxLayout()
-        self.songs_h = label(t("all_songs"), "H2")
-        self.btn_alb_clear = button("", "Chip")
+        self.btn_alb_clear = button("", "Compact")      # tanlangan albom filtri: bosilsa olib tashlanadi
         self.btn_alb_clear.hide()
         self.btn_alb_clear.clicked.connect(lambda: self._set_album(""))
-        songs_head.addWidget(self.songs_h)
-        songs_head.addSpacing(12)
-        songs_head.addWidget(self.btn_alb_clear)
-        songs_head.addStretch(1)
-        self.lay.addLayout(songs_head)
+        self.albums.head.addWidget(self.btn_alb_clear)
         self.panel = self.make_panel()
         self.lay.addWidget(self.panel, 1)
         self.actions.download.connect(lambda tr, z, n, f: ctx.download(tr, self.name, z, n, f))
         self.btn_retry.clicked.connect(lambda: self.open(self.browse_id, self.name))
 
-    def resizeEvent(self, e):
-        super().resizeEvent(e)
-        # rasm va albomlar oyna balandligiga qarab: kichik oynada qo'shiqlar ro'yxatiga joy qolsin
-        self.photo.set_size(max(px(64), min(px(ArtistHeader.BASE), int(self.height() * 0.2))))
-        self.albums.set_limit(int(self.height() * 0.17))
+    def apply_scale(self):
+        super().apply_scale()
+        self.photo.set_size(px(ArtistHeader.BASE))
+        self.hero_lay.setContentsMargins(px(12), px(8), px(12), px(8))
+        self.hero_lay.setSpacing(px(14))
 
     def open(self, browse_id: str, name: str = ""):
         self.browse_id, self.name = browse_id, name

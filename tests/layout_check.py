@@ -1,7 +1,7 @@
 """Moslashuvchan oyna tekshiruvi (smoke_ui.py va scratch skriptlar uchun): asosiy vidjetlar ko'rinadi, oyna ichida,
 bir-birini bosmaydi, sahifada aylantirish paneli yo'q (faqat qo'shiqlar ro'yxati/navbat ichida bo'lishi mumkin)."""
 from PySide6.QtCore import QRect
-from PySide6.QtWidgets import QAbstractButton, QComboBox, QLabel, QLineEdit, QScrollBar, QWidget
+from PySide6.QtWidgets import QAbstractButton, QComboBox, QLabel, QLineEdit, QScrollArea, QScrollBar, QWidget
 
 
 def rect_in(w: QWidget, top: QWidget) -> QRect:
@@ -9,11 +9,12 @@ def rect_in(w: QWidget, top: QWidget) -> QRect:
 
 
 def allowed_scroll(sb: QScrollBar, page) -> bool:
-    """Ruxsat etilgan aylantirish: qo'shiqlar ro'yxati, yuklashlar navbati/tarixi."""
+    """Ruxsat etilgan aylantirish: qo'shiqlar ro'yxati, yuklashlar navbati/tarixi, sozlamalar bo'limi."""
     from ui.track_list import TrackListView
     w = sb.parentWidget()
     while w is not None and w is not page:
-        if isinstance(w, TrackListView) or w.objectName() in ("DlQueue", "DlHistory", "DlTree"):
+        if isinstance(w, TrackListView) or w.objectName() in ("DlQueue", "DlHistory", "DlTree") \
+                or w.objectName().startswith("SettingsTab_"):
             return True
         w = w.parentWidget()
     return False
@@ -46,6 +47,11 @@ def problems(win, page) -> list[str]:
     for sb in page.findChildren(QScrollBar):
         if sb.isVisible() and sb.maximum() > 0 and not allowed_scroll(sb, page):
             out.append(f"sahifada aylantirish paneli: {sb.parentWidget().metaObject().className()}")
+    # o'z ichida aylanadigan bo'lim: eniga sig'ishi shart (gorizontal aylantirish yo'q - kesilib qolardi)
+    for sc in page.findChildren(QScrollArea):
+        if sc.isVisible() and sc.objectName().startswith("SettingsTab_") and \
+                sc.widget().minimumSizeHint().width() > sc.viewport().width():
+            out.append(f"{sc.objectName()} eniga sig'maydi: {sc.widget().minimumSizeHint().width()} > {sc.viewport().width()}")
     # ko'rinib turgan boshqaruv elementlari sahifa ichida va nolga siqilmagan
     for w in page.findChildren(QWidget):
         if not isinstance(w, (QAbstractButton, QComboBox, QLineEdit, QLabel)) or not w.isVisible():

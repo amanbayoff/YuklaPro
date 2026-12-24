@@ -1,12 +1,13 @@
 """Umumiy kichik vidjetlar va chizish yordamchilari."""
 from __future__ import annotations
 
-from PySide6.QtCore import QPropertyAnimation, QRectF, Qt, QTimer
-from PySide6.QtGui import QLinearGradient, QPainter, QPainterPath, QPixmap
-from PySide6.QtWidgets import (QFrame, QGraphicsOpacityEffect, QHBoxLayout, QLabel, QMessageBox,
+from PySide6.QtCore import QEvent, QPropertyAnimation, QRectF, Qt, QTimer
+from PySide6.QtGui import QPainter, QPainterPath, QPixmap
+from PySide6.QtWidgets import (QCheckBox, QFrame, QGraphicsOpacityEffect, QHBoxLayout, QLabel, QMenu, QMessageBox,
                                QPushButton, QSizePolicy, QStackedWidget, QWidget)
 
 from . import icons
+from .scale import px
 from .theme import C, qc
 
 
@@ -23,7 +24,7 @@ def draw_image(p: QPainter, rect: QRectF, pm: QPixmap | None, radius: float = 4,
     p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
     p.setClipPath(path)
     if pm is None or pm.isNull():
-        p.fillRect(rect, qc("card"))
+        p.fillRect(rect, qc("surface3"))
         p.setPen(qc("text3"))
         f = p.font()
         f.setPixelSize(int(rect.height() * 0.38))
@@ -46,27 +47,16 @@ def draw_image(p: QPainter, rect: QRectF, pm: QPixmap | None, radius: float = 4,
     p.restore()
 
 
-class GradientBackground(QWidget):
-    """Tepada yengil gradientli fon (YouTube Music kabi)."""
-
-    def paintEvent(self, e):
-        p = QPainter(self)
-        p.fillRect(self.rect(), qc("bg"))
-        g = QLinearGradient(0, 0, 0, min(420, self.height()))
-        g.setColorAt(0.0, qc("grad_top"))
-        g.setColorAt(0.55, qc("grad_mid"))
-        g.setColorAt(1.0, qc("bg"))
-        p.fillRect(0, 0, self.width(), min(420, self.height()), g)
+PLAYER_H = 82      # pastdagi pleer balandligi (1.0 masshtabda)
 
 
 class Toast(QLabel):
-    """Pastki o'ng burchakda qisqa xabar."""
+    """Pastki o'ngda qisqa xabar (yuklash paneli va pleer tugmalarini yopmaydi)."""
 
     def __init__(self, parent):
         super().__init__(parent)
         self.setObjectName("Toast")
         self.setWordWrap(True)
-        self.setMaximumWidth(460)
         self.hide()
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
@@ -77,12 +67,12 @@ class Toast(QLabel):
 
     def show_msg(self, text: str, ms: int = 3500, error: bool = False):
         self.setText(text)
-        self.setStyleSheet(f"color: {C['err']};" if error else "")
-        w = min(460, self.fontMetrics().horizontalAdvance(text) + 40)
+        set_state(self, "error", error)
+        w = min(px(420), self.fontMetrics().horizontalAdvance(text) + px(44))
         self.setFixedWidth(w)
         self.setFixedHeight(self.heightForWidth(w))
         par = self.parentWidget()
-        self.move(par.width() - self.width() - 24, par.height() - self.height() - 150)
+        self.move(par.width() - self.width() - px(22), par.height() - self.height() - px(PLAYER_H + 96))
         self._anim.stop()
         self._eff.setOpacity(1.0)
         self.show()
@@ -140,7 +130,7 @@ class ElideLabel(QLabel):
         self._elide()
 
     def set_link(self, href: str, text: str, color: str = ""):
-        """Havola: ko'rinadigan matn qisqaradi, HTML buzilmaydi (elidedText HTML manbasiga qo'llanmaydi)."""
+        """color - C dagi nom (mavzu almashsa yangilanadi) yoki rang. Havola: ko'rinadigan matn qisqaradi, HTML buzilmaydi (elidedText HTML manbasiga qo'llanmaydi)."""
         self._full = text or ""
         self._link = (href, color)
         self.setTextFormat(Qt.TextFormat.RichText)
@@ -176,7 +166,6 @@ class ElideLabel(QLabel):
 
     def changeEvent(self, e):
         super().changeEvent(e)
-        from PySide6.QtCore import QEvent
         if e.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange):
             self._elide()
 
@@ -189,7 +178,7 @@ class ElideLabel(QLabel):
         self._shown = shown
         if self._link is not None:
             href, color = self._link
-            style = f' style="color: {color};"' if color else ""
+            style = f' style="color: {qc(color).name()};"' if color else ""
             out = f'<a href="{html.escape(href, quote=True)}"{style}>{html.escape(shown)}</a>'
         else:
             out = shown
@@ -199,6 +188,53 @@ class ElideLabel(QLabel):
         tip = "\n".join(parts)
         if QLabel.toolTip(self) != tip:
             QLabel.setToolTip(self, tip)
+
+
+def set_state(w: QWidget, prop: str, value):
+    """QSS dagi [prop="..."] tanlagichi uchun xususiyat (o'zgarsa uslub qayta qo'llanadi)."""
+    if w.property(prop) != value:
+        w.setProperty(prop, value)
+        w.style().unpolish(w)
+        w.style().polish(w)
+
+
+def menu(parent=None) -> QMenu:
+    """Burchaklari yumaloq menyu (orqasida to'rtburchak fon ko'rinmaydi)."""
+    m = QMenu(parent)
+    m.setWindowFlags(m.windowFlags() | Qt.WindowType.FramelessWindowHint | Qt.WindowType.NoDropShadowWindowHint)
+    m.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+    return m
+
+
+class CheckBox(QCheckBox):
+    """QCheckBox, lekin uzun matn keyingi qatorga o'tadi (kesilmaydi)."""
+
+    def __init__(self, text: str):
+        super().__init__()
+        self.setAccessibleName(text)
+        lb = label(text, wrap=True)
+        lb.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self._lay = QHBoxLayout(self)
+        self._lay.addWidget(lb)
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
+        self._fit()
+
+    def _fit(self):
+        self._lay.setContentsMargins(px(26), px(2), px(2), px(2))
+
+    def changeEvent(self, e):
+        super().changeEvent(e)
+        if e.type() == QEvent.Type.StyleChange and hasattr(self, "_lay"):
+            self._fit()
+
+    def hitButton(self, pos):
+        return self.rect().contains(pos)
+
+    def sizeHint(self):
+        return self._lay.sizeHint()
+
+    def minimumSizeHint(self):
+        return self._lay.minimumSize()
 
 
 def label(text: str = "", name: str | None = None, wrap: bool = False) -> QLabel:
@@ -211,12 +247,13 @@ def label(text: str = "", name: str | None = None, wrap: bool = False) -> QLabel
 
 def button(text: str = "", name: str | None = None, icon_name: str | None = None,
            tooltip: str = "") -> QPushButton:
-    b = QPushButton(text)
+    b = QPushButton(" " + text if icon_name and text else text)      # QSS belgi bilan matn orasini bera olmaydi
     if name:
         b.setObjectName(name)
     if tooltip:
         b.setToolTip(tooltip)
     b.setCursor(Qt.CursorShape.PointingHandCursor)
+    b.setFocusPolicy(Qt.FocusPolicy.TabFocus)     # fokus halqasi faqat klaviaturada (sichqoncha bosganda emas)
     if icon_name:
         b.setProperty("icon_name", icon_name)
         refresh_icon(b)
@@ -226,8 +263,9 @@ def button(text: str = "", name: str | None = None, icon_name: str | None = None
 def refresh_icon(b: QPushButton, color: str | None = None):
     name = b.property("icon_name")
     if name:
-        col = color or (C["chip_on_fg"] if b.objectName() == "Primary" else C["text"])
-        b.setIcon(icons.icon(name, col, 20))
+        kind = b.objectName()
+        col = color or C["accent_fg" if kind in ("Primary", "Play") else "text2" if kind == "Nav" else "text"]
+        b.setIcon(icons.icon(name, col, 20, C["off"], C["accent"] if kind == "Nav" else ""))
 
 
 def refresh_icons(root: QWidget):
@@ -262,8 +300,10 @@ def ask(parent, title: str, text: str) -> bool:
     box = QMessageBox(parent)
     box.setWindowTitle(title)
     box.setText(text)
-    box.setIcon(QMessageBox.Icon.Question)
+    box.setIconPixmap(icons.pixmap("info", C["accent"], 36))
     yes = box.addButton(t("yes"), QMessageBox.ButtonRole.YesRole)
+    yes.setObjectName("Primary")
+    yes.style().polish(yes)            # nom uslub qo'llangandan keyin berildi
     box.addButton(t("no"), QMessageBox.ButtonRole.NoRole)
     box.setDefaultButton(yes)
     box.exec()

@@ -10,8 +10,13 @@ from __future__ import annotations
 
 import time
 
-from PySide6.QtCore import QEasingCurve, QEvent, QObject, QPoint, Qt, QVariantAnimation, Signal
-from PySide6.QtWidgets import QAbstractScrollArea, QWidget
+from PySide6.QtCore import QEasingCurve, QEvent, QObject, QPoint, QRectF, Qt, QVariantAnimation, Signal
+from PySide6.QtGui import QFont, QFontMetrics, QPainter
+from PySide6.QtWidgets import QAbstractScrollArea, QPushButton, QWidget
+
+from .scale import px
+from .theme import fpx, qc
+from .widgets import refresh_icon
 
 SWIPE_PX = 60          # sudrash masofasi
 WHEEL_PX = 140         # touchpad: shuncha gorizontal surish (WHEEL_WINDOW ichida)
@@ -43,6 +48,46 @@ class EdgeZone(QWidget):
         self._start = None
 
 
+class NavButton(QPushButton):
+    """Bo'lim tugmasi: belgi + nom, o'ngda (tor ustunda - belgi ustida) hisoblagich."""
+
+    def __init__(self, text: str, icon_name: str):
+        super().__init__(text)
+        self.count = 0
+        self.setObjectName("Nav")
+        self.setCheckable(True)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self.setProperty("icon_name", icon_name)
+        refresh_icon(self)
+
+    def set_count(self, n: int):
+        if n != self.count:
+            self.count = n
+            self.update()
+
+    def paintEvent(self, e):
+        super().paintEvent(e)
+        if not self.count:
+            return
+        rail = not self.text()
+        f = QFont(self.font())
+        f.setPixelSize(fpx(10 if rail else 11))
+        f.setWeight(QFont.Weight.Bold)
+        txt = str(self.count) if self.count < 1000 else "999+"
+        h = px(16 if rail else 18)
+        w = max(h, QFontMetrics(f).horizontalAdvance(txt) + px(9))
+        r = QRectF(self.width() - w - px(2 if rail else 9), px(3) if rail else (self.height() - h) / 2, w, h)
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(qc("accent"))
+        p.drawRoundedRect(r, h / 2, h / 2)
+        p.setPen(qc("accent_fg"))
+        p.setFont(f)
+        p.drawText(r, Qt.AlignmentFlag.AlignCenter, txt)
+
+
 class Sidebar(QObject):
     changed = Signal(bool)
 
@@ -69,11 +114,12 @@ class Sidebar(QObject):
     def toggle(self):
         self.set_open(not self.open)
 
-    def set_open(self, on: bool, animate: bool = True):
+    def set_open(self, on: bool, animate: bool = True, save: bool = True):
         if on == self.open and not self.anim.state() == QVariantAnimation.State.Running:
             return
         self.open = on
-        self.settings.set("sidebar_open", on)
+        if save:
+            self.settings.set("sidebar_open", on)
         if not animate:
             self.anim.stop()
             self._apply(on)
