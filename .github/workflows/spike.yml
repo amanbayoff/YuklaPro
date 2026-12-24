@@ -5,15 +5,11 @@ on:
     paths: ["tools/spike_stream.py", ".github/workflows/spike.yml"]
 jobs:
   spike:
-    runs-on: windows-latest
-    timeout-minutes: 12
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: "3.12.10"}
-      - run: python -m pip install -q PySide6==6.12.1 "yt-dlp[default]"
-      - shell: pwsh
-        env: {GH_TOKEN: "${{ github.token }}"}
-        run: gh release download deps -p bin.zip -D . ; Expand-Archive -Force bin.zip bin
-      - uses: LABSN/sound-ci-helpers@v1
+      - run: python -m pip install -q ytmusicapi "yt-dlp[default]" mutagen requests
       - run: python -X utf8 tools/spike_stream.py
