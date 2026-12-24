@@ -56,14 +56,20 @@ def scenario():
         n = len(m.batches); lp._download([lp.items[0]], False, False, True); yield 1
         if len(m.batches) > n: it = m.batches[-1].items[0]; t = time.time(); yield from wait(lambda: it.status in ("done", "error"), 120); say("havoladan video yuklandi", it.status == "done", f"{time.time()-t:.1f}s", ascii(it.message), ascii(it.path), it.path and os.path.exists(it.path) and os.path.getsize(it.path))
         else: say("havoladan video yuklandi", False, "navbatga tushmadi")
-    e = eng(); d = e.src.duration if e and e.src else 0
-    if d: e.seek(d - 3); yield from wait(lambda: not e.want, 15); say("qo'shiq oxiri", not e.want)
+    t2 = Track("ikkinchi", "Ikkinchi", ["Test"], duration="3:33"); t2.url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+    w.play(t1, [t1, t2]); yield from wait(lambda: eng().playing and eng().position() > .5, 40); e = eng(); d = e.src.duration
+    e.seek(d - 25); yield from wait(lambda: e._pre is not None and e._pre[1].buffered > 0, 24); say("keyingi qo'shiq oldindan tayyorlandi", e._pre is not None and e._pre[1].buffered > 0, f"qolgan {d - e.position():.0f}s", e._pre and (e._pre[0].client or "default"))
+    e.seek(d - 3); yield from wait(lambda: e.vid == t1.video_id and not e.want or e.vid == "ikkinchi", 12); t = time.time(); yield from wait(lambda: e.vid == "ikkinchi" and e.playing and e.position() > .05, 30)
+    say("keyingisiga o'tdi", e.vid == "ikkinchi" and e.playing, f"tanaffus {time.time()-t:.2f}s")
+    with Rec() as r: yield 2
+    say("keyingisi eshitildi", r.rms > 300, r.rms)
+    e.seek(d - 3); yield from wait(lambda: not e.want, 15); say("navbat oxiri", not e.want)
     import ctypes
     from ctypes import wintypes as wt
     class PMC(ctypes.Structure): _fields_ = [("cb", wt.DWORD), ("pf", wt.DWORD)] + [(f"s{i}", ctypes.c_size_t) for i in range(8)]
     c = PMC(); c.cb = ctypes.sizeof(c); k = ctypes.windll.kernel32; k.GetCurrentProcess.restype = wt.HANDLE; f = ctypes.windll.psapi.GetProcessMemoryInfo; f.argtypes = [wt.HANDLE, ctypes.c_void_p, wt.DWORD]; f(k.GetCurrentProcess(), ctypes.byref(c), c.cb)
     print("xotira MB", round(c.s1 / 1048576))
-    w.quit_app() if False else None; w._force_close = True; w.close(); yield .2
+    w._force_close = True; w.close(); yield .2
 g = scenario()
 def step():
     try: d = next(g)
