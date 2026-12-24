@@ -115,7 +115,6 @@ python tests\real\rt_kill.py       # проверки на реальных пр
   (вход в YouTube), `stream.py` (онлайн-поток), `cleanup.py`, `errors.py`, `i18n.py` (тексты на узбекском/русском)...
 - `ui/` — интерфейс на PySide6: `main_window.py`, `player.py` (нижний плеер), `stream_audio.py` (его
   движок), `mediakeys.py`, `settings_page.py`, `downloads_page.py`...
-- `tests/` — тесты. Журнал работы: `PROGRESS.md`, история версий: `CHANGELOG.md`, для ИИ-помощников:
-  `CLAUDE.md` / `AGENTS.md`.
+- `tests/` — тесты. История версий: `CHANGELOG.md`.
 
 Примечание: скачивайте только контент, на который у вас есть права или который разрешён для личного использования.

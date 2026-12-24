@@ -3,7 +3,7 @@
 # 1.0.0 ni o'rnatish -> foydalanuvchi sozlamalari/tarixi -> ochilish vaqti -> 1.1.0 ni ustidan o'rnatish -> tekshirish
 # -> ochilish vaqti -> autostart yozuvi -> o'chirish. Foydalanuvchining haqiqiy APPDATA siga tegmaydi (alohida papka).
 $ErrorActionPreference = "Continue"
-$s = "C:\Users\Ibrohim\AppData\Local\Temp\claude\s\595899430008\scratchpad"
+$s = "$env:TEMP\yuklapro-test"
 $proj = "D:\Claude\YuklaPro"
 $d = "$s\upg"; $ta = "$s\upg_appdata"
 Remove-Item $d, $ta -Recurse -Force -ErrorAction SilentlyContinue

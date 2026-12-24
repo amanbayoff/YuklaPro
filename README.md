@@ -112,7 +112,6 @@ Tuzilma:
   (YouTube'ga kirish), `stream.py` (onlayn oqim), `cleanup.py`, `errors.py`, `i18n.py` (o'zbek/rus matnlar)...
 - `ui/` — PySide6 interfeys: `main_window.py`, `player.py` (pastki pleer), `stream_audio.py` (uning
   dvigateli), `mediakeys.py`, `settings_page.py`, `downloads_page.py`...
-- `tests/` — sinovlar. Ish jurnali: `PROGRESS.md`, versiyalar tarixi: `CHANGELOG.md`, AI yordamchilar uchun:
-  `CLAUDE.md` / `AGENTS.md`.
+- `tests/` — sinovlar. Versiyalar tarixi: `CHANGELOG.md`.
 
 Eslatma: faqat o'zingiz huquqiga ega bo'lgan yoki shaxsiy foydalanishga ruxsat etilgan kontentni yuklang.

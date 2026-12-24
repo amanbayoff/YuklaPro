@@ -4,7 +4,7 @@ param([string]$Tag = "x")
 # build.bat -> selftest (papka + portable) -> installer jim o'rnatish -> o'rnatilgan selftest -> o'chirish
 $ErrorActionPreference = "Continue"
 $proj = "D:\Claude\YuklaPro"
-$s = "C:\Users\Ibrohim\AppData\Local\Temp\claude\s\595899430008\scratchpad"
+$s = "$env:TEMP\yuklapro-test"
 Set-Location $proj
 $sw = [Diagnostics.Stopwatch]::StartNew()
 cmd /c "`"$proj\build.bat`" < nul > `"$s\build_$Tag.log`" 2>&1"

@@ -27,7 +27,6 @@ app/_report_token.py
 *.pem
 *.key
 cookies*.txt
-.claude/settings.local.json
 .idea/
 .vscode/
 *.code-workspace
