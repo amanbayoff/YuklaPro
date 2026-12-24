@@ -1,0 +1,23 @@
+name: Spike
+on:
+  push:
+    branches: ["claude/loving-wright-12s9w0"]
+    paths: ["tools/spike_*.py", ".github/workflows/spike.yml"]
+jobs:
+  gui:
+    strategy: {fail-fast: false, matrix: {n: [1, 2]}}
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12.10"}
+      - run: python -m pip install -q -r requirements.txt
+      - shell: pwsh
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: gh release download deps -p bin.zip -D . ; Expand-Archive -Force bin.zip bin
+      - uses: LABSN/sound-ci-helpers@v1
+      - run: python -X utf8 tools/spike_gui.py
+      - if: always()
+        shell: pwsh
+        run: Get-ChildItem -Recurse $env:APPDATA\YuklaPro -Filter *.log -ErrorAction SilentlyContinue | Get-Content -Tail 40
