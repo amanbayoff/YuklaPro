@@ -502,7 +502,13 @@ def test_stuck_device_reopened_but_rebuffering_is_not_stuck(player, net, monkeyp
     net.bps = 12_000                                            # ijrodan sekin: o'rtada yig'ilishini kutadi
     Sink.speed = 2.0
     player.load("v")
-    assert wait(lambda: player.playing) and wait(lambda: player._need == player.REBUF, 20)
+    t0 = time.monotonic()
+    ok = wait(lambda: player.playing, 40)
+    # sekin internetda ham birinchi 64-128 KB dan boshlanadi (butun qo'shiq kutilmaydi)
+    assert ok and net.sent <= 3 * stream.BLOCK, (
+        round(time.monotonic() - t0, 1), net.sent, len(player.src.blocks), player.dec.total, player.dec.error,
+        [p.poll() for p in net.procs], player.states[-2:], net.reqs, net.calls, net.log)
+    assert wait(lambda: player._need == player.REBUF, 20)
     pump(1.0)                                                   # SINK_STALL_S dan uzoq
     net.bps = 0
     assert wait(lambda: player.playing)
