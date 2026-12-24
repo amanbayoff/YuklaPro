@@ -4,7 +4,7 @@ from __future__ import annotations
 import time
 
 from PySide6.QtCore import QObject, QTimer, Signal
-from PySide6.QtMultimedia import QAudio, QAudioFormat, QAudioSink, QMediaDevices
+from PySide6.QtMultimedia import QAudioFormat, QAudioSink, QMediaDevices, QtAudio
 
 from app.downloader import watch_url
 from app.errors import friendly
@@ -250,7 +250,7 @@ class StreamAudio(QObject):
             if us > 1_000_000:
                 self._sink_fails = 0
         played = us / 1e6 >= self._written / RATE - 0.05
-        if sink.error() not in (QAudio.Error.NoError, QAudio.Error.UnderrunError):
+        if sink.error() not in (QtAudio.Error.NoError, QtAudio.Error.UnderrunError):
             self._reopen_sink(f"error {sink.error()}")
         elif not self._left and not dec.buffered and (played or now - self._prog_t > 1.0):
             if done:
