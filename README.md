@@ -5,120 +5,124 @@
 <h1 align="center">YuklaPro</h1>
 
 <p align="center">
-  <b>O'zbekcha</b> · <a href="README.ru.md">Русский</a>
+  <b>Русский</b> · <a href="README.uz.md">O'zbekcha</a>
 </p>
 
-YouTube Music'dan artistning barcha qo'shiqlarini topib, tanlab yoki hammasini bitta tugma bilan MP3 (320 kbps,
-ID3v2.3 teg + muqova) qilib yuklaydigan Windows ilovasi. Mashina magnitolalari uchun moslangan (xohlasangiz
-hammasi bitta `Artist.zip` ga yig'iladi, kirill→lotin). Shuningdek: YouTube video/audio, TikTok, Instagram,
-Pinterest va boshqa saytlardan yuklash va musiqa pleeri.
+Приложение для Windows: находит все песни исполнителя в YouTube Music и скачивает выбранные или все сразу одной
+кнопкой в MP3 (320 кбит/с, теги ID3v2.3 + обложка). Подходит для автомагнитол (по желанию всё собирается в один
+`Artist.zip`, кириллица→латиница). Также: скачивание видео/аудио с YouTube, TikTok, Instagram, Pinterest и других
+сайтов и музыкальный плеер.
 
-## Asosiy imkoniyatlar
+## Основные возможности
 
-- **Musiqa** — bosh sahifada O'zbekiston / Qozog'iston / Rossiya top qo'shiqlari, qidiruv (lotin yoki kirill:
-  "Bojalar" / "Божалар"), artist sahifasi (qo'shiqlar, albomlar, singllar, kliplar — dublikatsiz).
-- **Musiqa pleeri** — pastdagi panel: qo'shiqni kompyuterga yuklamasdan onlayn tinglash (oqim faqat xotirada,
-  diskka yozilmaydi), yoqsa shu yerdagi "Yuklab olish" bilan yuklash. Uzilsa o'zi tiklanadi, internet uzilsa
-  kutadi, qo'shiq ochilmasa xabar berib keyingisiga o'tadi, keyingi qo'shiq oldindan tayyorlanadi. "Havoladan
-  yuklash"dagi video va audiolar ham tinglanadi. Klaviaturadagi media tugmalari (▶︎⏸, ⏭, ⏮) va soat yonidagi
-  belgining menyusi orqali boshqariladi. Oxirgi qo'shiq eslab qolinadi.
-- **Havoladan yuklash** — Instagram, TikTok, Pinterest, VK, Odnoklassniki, Facebook, X, Snapchat, SoundCloud,
-  YouTube playlist va yt-dlp qo'llaydigan boshqa saytlar (bir nechta havola birdan). Video, audio va rasm.
-- **Yuklashlar** — navbat, progress, ⏸/▶, "Hammasini to'xtatish/davom ettirish/bekor qilish", xatolar va
-  qayta urinish, tarix, saralash.
-- **Navbat yo'qolmaydi** — `%APPDATA%\YuklaPro\queue.json` ga yoziladi: dastur yopilsa, majburan o'chirilsa yoki
-  kompyuter o'chsa, keyingi ochilishda qolgan joyidan davom etadi. Chala fayllar `%LOCALAPPDATA%\YuklaPro\partial`.
-- **Internet uzilsa** — "Internet kutilmoqda", aloqa qaytgach o'zi davom etadi (uyqudan uyg'onganda darhol).
-- **Ovozni tenglash** — barcha audio bir xil balandlikda (EBU R128, -14 LUFS, true peak -1 dB).
-- **Bildirishnoma** — partiya tugaganda Windows bildirishnomasi; hammasi yuklangach kompyuterni uxlatish/o'chirish.
-- **Fonda ishlash** — oyna yopilsa dastur soat yonida ishlashda davom etadi (musiqa va yuklashlar to'xtamaydi,
-  xotira tejaladi); sozlamada o'chirsa bo'ladi. Mini-pleer: ekran burchagida doim ustida turadigan kichik oyna.
-- **Ko'rinish** — tungi va kunduzgi mavzu, o'lchamlar oynaga moslashadi, yon panel yig'iladi.
-- **Muammo haqida xabar** — dastur ichidan matn yuborish (xohlasangiz `error.log`, rasm va aloqa bilan); internet
-  bo'lmasa keyin yuboriladi. "Nima yangi" oynasi yangilanishdan keyin o'zgarishlarni ko'rsatadi.
-- **Yangilanish** — dastur o'zini yangilaydi (faqat o'zgargan fayllar yuklanadi), yt-dlp har 24 soatda jim
-  tekshiriladi va yangilanadi.
+- **Музыка** — на главной топ песен Узбекистана / Казахстана / России, поиск (латиницей или кириллицей:
+  "Bojalar" / "Божалар"), страница исполнителя (песни, альбомы, синглы, клипы — без дубликатов).
+- **Музыкальный плеер** — панель внизу: онлайн-прослушивание без скачивания на компьютер (поток только в памяти, на
+  диск не пишется); понравилось — там же кнопка «Скачать». При обрыве восстанавливается сам, при пропаже интернета
+  ждёт, если песня не открывается — сообщает и переходит к следующей, следующая готовится заранее. Видео и аудио из
+  «Скачать по ссылке» тоже можно слушать. Управление мультимедийными клавишами (▶︎⏸, ⏭, ⏮) и через меню значка возле
+  часов. Последняя песня запоминается.
+- **Загрузка по ссылке** — Instagram, TikTok, Pinterest, VK, Одноклассники, Facebook, X, Snapchat, SoundCloud,
+  плейлисты YouTube и другие сайты, поддерживаемые yt-dlp (можно несколько ссылок сразу). Видео, аудио и картинки.
+- **Загрузки** — очередь, прогресс, ⏸/▶, «Остановить/продолжить/отменить всё», ошибки и повтор, история,
+  сортировка.
+- **Очередь не теряется** — пишется в `%APPDATA%\YuklaPro\queue.json`: если программу закрыть, принудительно
+  завершить или выключить компьютер, при следующем запуске загрузки продолжатся с того же места. Недокачанные
+  файлы — `%LOCALAPPDATA%\YuklaPro\partial`.
+- **Пропал интернет** — «Ожидание интернета», после восстановления связи загрузка продолжается сама (после выхода
+  из сна — сразу).
+- **Выравнивание громкости** — всё аудио одной громкости (EBU R128, -14 LUFS, true peak -1 дБ).
+- **Уведомления** — уведомление Windows по окончании партии; после всех загрузок можно усыпить/выключить компьютер.
+- **Работа в фоне** — после закрытия окна программа продолжает работать возле часов (музыка и загрузки не
+  останавливаются, память экономится); можно отключить в настройках. Мини-плеер: маленькое окно поверх остальных в
+  углу экрана.
+- **Внешний вид** — тёмная и светлая тема, размеры подстраиваются под окно, боковая панель сворачивается.
+- **Сообщить о проблеме** — отправка текста прямо из программы (по желанию с `error.log`, картинками и контактом);
+  без интернета отправится позже. Окно «Что нового» показывает изменения после обновления.
+- **Обновления** — программа обновляет себя сама (скачиваются только изменённые файлы), yt-dlp проверяется и
+  обновляется тихо раз в 24 часа.
 
-## Sozlamalar
+## Настройки
 
-Papka, til (o'zbek/rus), mavzu (tungi/kunduzgi), MP3 sifati, parallel yuklashlar soni, tezlik chegarasi, fayl
-bor bo'lsa nima qilish, "Ochilganda davom ettirish", "Ovozni tenglash", "Bildirishnoma", "Windows bilan birga
-ishga tushish", fonda ishlash, kirill→lotin, standart holatlar (ZIP, tartib raqami) va:
+Папка, язык (узбекский/русский), тема (тёмная/светлая), качество MP3, число параллельных загрузок, ограничение
+скорости, что делать, если файл уже есть, «Продолжать при запуске», «Выравнивание громкости», «Уведомления»,
+«Запуск вместе с Windows», работа в фоне, кириллица→латиница, значения по умолчанию (ZIP, нумерация) и:
 
-- **YouTube hisobi** — "Kirish" bosilsa o'z brauzeringiz (Chrome, Edge, Firefox, Brave, Opera, Yandex, Vivaldi)
-  ochiladi, bir marta kirasiz — yuklovchi va musiqa pleeri shu hisobdan foydalanadi. Qo'shimcha: cookies.txt
-  fayli yoki brauzer kukilari.
-- **Xatolar jurnali** — muammo bo'lsa `error.log` ni bir tugma bilan topib, yuborish mumkin.
-- **Tozalash** — kesh, tashlab ketilgan chala yuklashlar, eski yangilanish fayllari va `%TEMP%`
-  qoldiqlari: papkasi, hajmi va o'chirish tugmasi (yuklangan fayllar, sozlamalar, tarix, hisob o'chmaydi).
-- yt-dlp ni qo'lda yangilash, dastur yangilanishini tekshirish.
+- **Аккаунт YouTube** — по кнопке «Войти» открывается ваш браузер (Chrome, Edge, Firefox, Brave, Opera, Яндекс,
+  Vivaldi), входите один раз — загрузчик и музыкальный плеер используют этот аккаунт. Дополнительно: файл
+  cookies.txt или cookies браузера.
+- **Журнал ошибок** — если что-то не так, `error.log` можно найти одной кнопкой и отправить.
+- **Очистка** — кэш, брошенные недокачанные файлы, старые файлы обновлений и остатки в `%TEMP%`:
+  папка, размер и кнопка удаления (скачанные файлы, настройки, история и аккаунт не удаляются).
+- Ручное обновление yt-dlp, проверка обновлений программы.
 
-Fayllar: `Musiqa\YuklaPro\<Artist>\Artist - Qo'shiq.mp3` yoki `Musiqa\YuklaPro\<Artist>.zip`.
-Sozlamalar, tarix va jurnal: `%APPDATA%\YuklaPro\`.
+Файлы: `Музыка\YuklaPro\<Исполнитель>\Исполнитель - Песня.mp3` или `Музыка\YuklaPro\<Исполнитель>.zip`.
+Настройки, история и журнал: `%APPDATA%\YuklaPro\`.
 
-## O'rnatish
+## Установка
 
-Relizlar: https://github.com/amanbayoff/YuklaPro/releases (yopiq repo — faqat ruxsati borlar ko'radi).
+Релизы: https://github.com/amanbayoff/YuklaPro/releases (закрытый репозиторий — видят только те, у кого есть
+доступ).
 
-- `YuklaPro-Setup-<versiya>.exe` — o'rnatuvchi (tavsiya etiladi): tez ochiladi.
-- `YuklaPro-Portable.exe` — ko'chma bitta fayl, o'rnatish shart emas, lekin har ochilishda butun dasturni
-  `%TEMP%` ga ochadi, shuning uchun sekinroq.
+- `YuklaPro-Setup-<версия>.exe` — установщик (рекомендуется): быстро запускается.
+- `YuklaPro-Portable.exe` — переносной файл, установка не нужна, но при каждом запуске распаковывает всю
+  программу в `%TEMP%`, поэтому открывается медленнее.
 
-O'rnatilgan dastur keyingi versiyalarni o'zi topadi va faqat o'zgargan qismini yuklaydi.
+Установленная программа сама находит новые версии и скачивает только изменённую часть.
 
-## YouTube ishlamay qolsa
+## Если YouTube перестал работать
 
-YouTube tez-tez o'zgaradi. Yuklash "Sign in to confirm", "nsig", "HTTP 403" yoki "Requested format is not
-available" xatosini bersa, yuqorida "Yangilash" taklifi chiqadi; yangi yt-dlp `%APPDATA%\YuklaPro\ytdlp\` ga
-tushadi va "Qayta ishga tushirish" dan keyin ishlaydi. Qo'lda: Sozlamalar → "Hozir yangilash".
+YouTube часто меняется. Если загрузка выдаёт «Sign in to confirm», «nsig», «HTTP 403» или «Requested format is not
+available», сверху появляется предложение «Обновить»; новый yt-dlp сохраняется в `%APPDATA%\YuklaPro\ytdlp\` и
+начинает работать после «Перезапустить». Вручную: Настройки → «Обновить сейчас».
 
-Ko'p yuklashda YouTube "HTTP 429" desa, ilova bir vaqtdagi yuklashlarni kamaytiradi, kutadi va 3 martagacha
-qayta urinadi. "Bot emasligingizni tasdiqlang" yoki "kirish kerak" desa — Sozlamalar → "YouTube hisobi" orqali
-kiring.
+Если при большом числе загрузок YouTube отвечает «HTTP 429», программа уменьшает число одновременных загрузок,
+ждёт и повторяет до 3 раз. Если просит «подтвердить, что вы не бот» или «нужен вход» — войдите через Настройки →
+«Аккаунт YouTube».
 
-## .exe yig'ish (Windows 10/11)
+## Сборка .exe (Windows 10/11)
 
-1. [Python 3.11+](https://www.python.org/downloads/) o'rnating ("Add python.exe to PATH" ni belgilang).
-2. `build.bat` ni ishga tushiring: kutubxonalar, ffmpeg (`tools\fetch_ffmpeg.ps1`, "shared" yig'ma) va `deno.exe`
-   ni `bin\` ga yuklaydi va PyInstaller bilan yig'adi (5–10 daqiqa, internet kerak). Natija:
-   - `dist\YuklaPro-Setup-<versiya>.exe` — o'rnatuvchi ([Inno Setup 6](https://jrsoftware.org/isdl.php);
-     bo'lmasa `build.bat` `winget` bilan o'rnatadi; skript: `installer.iss`);
-   - `dist\YuklaPro-Portable.exe` — ko'chma fayl;
-   - `dist\YuklaPro\` — o'rnatuvchi ichiga kiradigan papka.
+1. Установите [Python 3.11+](https://www.python.org/downloads/) (отметьте «Add python.exe to PATH»).
+2. Запустите `build.bat`: он скачает библиотеки, ffmpeg (`tools\fetch_ffmpeg.ps1`, «shared»-сборка) и `deno.exe`
+   в `bin\` и соберёт программу через PyInstaller (5–10 минут, нужен интернет). Результат:
+   - `dist\YuklaPro-Setup-<версия>.exe` — установщик ([Inno Setup 6](https://jrsoftware.org/isdl.php);
+     если его нет, `build.bat` установит через `winget`; скрипт: `installer.iss`);
+   - `dist\YuklaPro-Portable.exe` — переносной файл;
+   - `dist\YuklaPro\` — папка, которая входит в установщик.
 
-Tekshirish: `YuklaPro.exe --selftest` — yonida `selftest.txt` paydo bo'ladi (yt-dlp, ffmpeg, MP3 kodlash,
-onlayn pleer), oxirida `NATIJA: OK`.
+Проверка: `YuklaPro.exe --selftest` — рядом появится `selftest.txt` (yt-dlp, ffmpeg, кодирование MP3,
+онлайн-плеер), в конце `NATIJA: OK`.
 
-Toza kompyuterda: [Git](https://git-scm.com/download/win) va Python o'rnating,
+На чистом компьютере: установите [Git](https://git-scm.com/download/win) и Python,
 `git clone https://github.com/amanbayoff/YuklaPro.git`, `cd YuklaPro`, `build.bat`.
 
-## Yangi versiyani chiqarish
+## Выпуск новой версии
 
-1. `app\paths.py` (APP_VERSION) va `installer.iss` (AppVersion) da versiyani oshiring.
-2. `CHANGELOG.md` va `CHANGELOG.ru.md` ga yangi versiya bo'limini yozing — GitHub Release tavsifi (`CHANGELOG.md`) va "Nima yangi"
-   oynasi shulardan olinadi.
-3. `main` ga push qiling. GitHub Actions "Release" o'zi ishga tushadi: Windows serverda yig'adi, selftest qiladi
-   va `v<versiya>` relizini yaratadi (Setup, Portable, eski versiyalar uchun yangilanish patch'lari, `update.json`,
-   `SHA256SUMS.txt`). Qo'lda: Actions → "Release" → "Run workflow".
+1. Увеличьте версию в `app\paths.py` (APP_VERSION) и `installer.iss` (AppVersion).
+2. Добавьте раздел новой версии в `CHANGELOG.md` и `CHANGELOG.ru.md` — из них берутся описание GitHub Release (`CHANGELOG.md`) и окно
+   «Что нового».
+3. Отправьте в `main`. GitHub Actions «Release» запустится сам: соберёт на сервере Windows, выполнит selftest и
+   создаст релиз `v<версия>` (Setup, Portable, патчи обновления для старых версий, `update.json`,
+   `SHA256SUMS.txt`). Вручную: Actions → «Release» → «Run workflow».
 
-## Dasturchilar uchun
+## Для разработчиков
 
 ```
 python -m venv .venv && .venv\Scripts\activate
 pip install -r requirements.txt pytest
 python main.py
-python -m pytest tests -q          # mantiq, navbat, ⏸/▶, internet, tenglash, onlayn pleer
-python tests\smoke_ui.py shots     # interfeys (soxta ma'lumot bilan) + skrinshotlar
-python tests\real\rt_kill.py       # haqiqiy jarayon sinovlari (tests\real\README.md)
+python -m pytest tests -q          # логика, очередь, ⏸/▶, интернет, громкость, онлайн-плеер
+python tests\smoke_ui.py shots     # интерфейс (с тестовыми данными) + скриншоты
+python tests\real\rt_kill.py       # проверки на реальных процессах (tests\real\README.md)
 ```
 
-Tuzilma:
-- `app/` — mantiq: `ytm.py` (YouTube Music), `downloader.py` (navbat, MP3, teglar, ZIP), `media.py` (video va
-  havolalar), `queue_store.py`, `selfupdate.py` (dastur yangilanishi), `updater.py` (yt-dlp), `browser_login.py`
-  (YouTube'ga kirish), `stream.py` (onlayn oqim), `cleanup.py`, `errors.py`, `i18n.py` (o'zbek/rus matnlar)...
-- `ui/` — PySide6 interfeys: `main_window.py`, `player.py` (pastki pleer), `stream_audio.py` (uning
-  dvigateli), `mediakeys.py`, `settings_page.py`, `downloads_page.py`...
-- `tools/` — yig'ish va reliz skriptlari.
-- `tests/` — sinovlar. Versiyalar tarixi: `CHANGELOG.md`.
+Структура:
+- `app/` — логика: `ytm.py` (YouTube Music), `downloader.py` (очередь, MP3, теги, ZIP), `media.py` (видео и
+  ссылки), `queue_store.py`, `selfupdate.py` (обновление программы), `updater.py` (yt-dlp), `browser_login.py`
+  (вход в YouTube), `stream.py` (онлайн-поток), `cleanup.py`, `errors.py`, `i18n.py` (тексты на узбекском/русском)...
+- `ui/` — интерфейс на PySide6: `main_window.py`, `player.py` (нижний плеер), `stream_audio.py` (его
+  движок), `mediakeys.py`, `settings_page.py`, `downloads_page.py`...
+- `tools/` — скрипты сборки и релиза.
+- `tests/` — тесты. История версий: `CHANGELOG.md`.
 
-Eslatma: faqat o'zingiz huquqiga ega bo'lgan yoki shaxsiy foydalanishga ruxsat etilgan kontentni yuklang.
+Примечание: скачивайте только контент, на который у вас есть права или который разрешён для личного использования.
