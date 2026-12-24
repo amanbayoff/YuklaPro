@@ -17,7 +17,7 @@ class Rec:
 def scenario():
     w = None
     while w is None: w = win(); yield .05
-    say("oyna ochildi", True, f"{time.time()-T0:.2f}s"); shot = lambda n: w.grab().save(f"{OUT}/{n}.png")
+    say("oyna ochildi", True, f"{time.time()-T0:.2f}s"); shot = lambda n: w.grab().save(f"{OUT}/{n}.jpg", "JPG", 72)
     h = w.home
     def wait(f, s):
         e = time.time() + s
@@ -41,20 +41,20 @@ def scenario():
     t = time.time(); p.btn_dl.click(); yield 1; m = w.manager
     say("pleerdan yuklash boshlandi", m.batches and m.batches[-1].items); it = m.batches[-1].items[0]
     pos = eng().position() if eng() else 0; yield from wait(lambda: it.status in ("done", "error"), 90)
-    say("MP3 yuklandi", it.status == "done", f"{time.time()-t:.1f}s", it.status, ascii(it.error), ascii(it.path)); say("yuklash paytida ijro uzilmadi", eng() and eng().playing and eng().position() > pos)
+    say("MP3 yuklandi", it.status == "done", f"{time.time()-t:.1f}s", it.status, ascii(it.message), ascii(it.path)); say("yuklash paytida ijro uzilmadi", eng() and eng().playing and eng().position() > pos)
     if it.status == "done":
         from mutagen.mp3 import MP3; x = MP3(it.path); say("MP3 to'g'ri", x.info.bitrate == 320000 and x.tags.version[:2] == (2, 3) and x.tags.getall("APIC"), x.info.bitrate, x.info.length, str(x.tags.get("TIT2")), str(x.tags.get("TPE1")))
         out = subprocess.run(["bin/ffmpeg.exe", "-hide_banner", "-i", it.path, "-af", "loudnorm=print_format=json", "-f", "null", "-"], capture_output=True, text=True, errors="replace").stderr; l = [q for q in out.splitlines() if "input_i" in q]; say("balandlik", l and abs(float(l[0].split('"')[3]) + 14) < 1.5, l)
         os.remove(it.path); w.check_files(); yield 1.5; say("o'chirilgan fayl belgisi", w.file_state(t1) == "missing", w.file_state(t1))
         n = len(m.batches); w.download([t1], "x", False, False, False); yield 1; it = m.batches[-1].items[0]; t = time.time(); yield from wait(lambda: it.status in ("done", "error"), 90)
-        say("o'chirilgan fayl qayta yuklandi", len(m.batches) > n and it.status == "done", f"{time.time()-t:.1f}s", ascii(it.error))
+        say("o'chirilgan fayl qayta yuklandi", len(m.batches) > n and it.status == "done", f"{time.time()-t:.1f}s", ascii(it.message))
     from ui import main_window as mw
     for name in ("LINKS", "DOWNLOADS", "SETTINGS"):
         w.show_page(getattr(mw, name)); yield 1; shot(name.lower())
     w.show_page(mw.LINKS); lp = w.stack.currentWidget(); lp.input.setPlainText("https://www.youtube.com/watch?v=dQw4w9WgXcQ"); lp.analyze(); yield from wait(lambda: lp.items, 40); say("havola tahlili", lp.items); yield 1; shot("links_result")
     if lp.items:
         n = len(m.batches); lp._download([lp.items[0]], False, False, True); yield 1
-        if len(m.batches) > n: it = m.batches[-1].items[0]; t = time.time(); yield from wait(lambda: it.status in ("done", "error"), 120); say("havoladan video yuklandi", it.status == "done", f"{time.time()-t:.1f}s", ascii(it.error), ascii(it.path), it.path and os.path.exists(it.path) and os.path.getsize(it.path))
+        if len(m.batches) > n: it = m.batches[-1].items[0]; t = time.time(); yield from wait(lambda: it.status in ("done", "error"), 120); say("havoladan video yuklandi", it.status == "done", f"{time.time()-t:.1f}s", ascii(it.message), ascii(it.path), it.path and os.path.exists(it.path) and os.path.getsize(it.path))
         else: say("havoladan video yuklandi", False, "navbatga tushmadi")
     e = eng(); d = e.src.duration if e and e.src else 0
     if d: e.seek(d - 3); yield from wait(lambda: not e.want, 15); say("qo'shiq oxiri", not e.want)
@@ -75,4 +75,8 @@ def ex(*a): QTimer.singleShot(0, step); QTimer.singleShot(540000, QApplication.q
 QApplication.exec = staticmethod(ex)
 main.main(); time.sleep(1)
 say("ffmpeg jarayoni qolmadi", "ffmpeg.exe" not in subprocess.run(["tasklist"], capture_output=True, text=True).stdout)
+import base64
+for f in sorted(os.listdir(OUT)):
+    b = base64.b64encode(open(os.path.join(OUT, f), "rb").read()).decode()
+    for i in range(0, len(b), 4000): print("@@" + f, b[i:i + 4000])
 print("NATIJA", sum(R), "/", len(R)); sys.stdout.flush(); os._exit(0 if all(R) else 1)
