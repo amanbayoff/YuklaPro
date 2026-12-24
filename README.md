@@ -31,6 +31,11 @@ Pinterest va boshqa saytlardan yuklash va musiqa pleeri.
 - **Internet uzilsa** — "Internet kutilmoqda", aloqa qaytgach o'zi davom etadi (uyqudan uyg'onganda darhol).
 - **Ovozni tenglash** — barcha audio bir xil balandlikda (EBU R128, -14 LUFS, true peak -1 dB).
 - **Bildirishnoma** — partiya tugaganda Windows bildirishnomasi; hammasi yuklangach kompyuterni uxlatish/o'chirish.
+- **Fonda ishlash** — oyna yopilsa dastur soat yonida ishlashda davom etadi (musiqa va yuklashlar to'xtamaydi,
+  xotira tejaladi); sozlamada o'chirsa bo'ladi. Mini-pleer: ekran burchagida doim ustida turadigan kichik oyna.
+- **Ko'rinish** — tungi va kunduzgi mavzu, o'lchamlar oynaga moslashadi, yon panel yig'iladi.
+- **Muammo haqida xabar** — dastur ichidan matn yuborish (xohlasangiz `error.log`, rasm va aloqa bilan); internet
+  bo'lmasa keyin yuboriladi. "Nima yangi" oynasi yangilanishdan keyin o'zgarishlarni ko'rsatadi.
 - **Yangilanish** — dastur o'zini yangilaydi (faqat o'zgargan fayllar yuklanadi), yt-dlp har 24 soatda jim
   tekshiriladi va yangilanadi.
 
@@ -38,7 +43,7 @@ Pinterest va boshqa saytlardan yuklash va musiqa pleeri.
 
 Papka, til (o'zbek/rus), mavzu (tungi/kunduzgi), MP3 sifati, parallel yuklashlar soni, tezlik chegarasi, fayl
 bor bo'lsa nima qilish, "Ochilganda davom ettirish", "Ovozni tenglash", "Bildirishnoma", "Windows bilan birga
-ishga tushish", kirill→lotin, standart holatlar (ZIP, tartib raqami) va:
+ishga tushish", fonda ishlash, kirill→lotin, standart holatlar (ZIP, tartib raqami) va:
 
 - **YouTube hisobi** — "Kirish" bosilsa o'z brauzeringiz (Chrome, Edge, Firefox, Brave, Opera, Yandex, Vivaldi)
   ochiladi, bir marta kirasiz — yuklovchi va musiqa pleeri shu hisobdan foydalanadi. Qo'shimcha: cookies.txt
@@ -90,7 +95,8 @@ Toza kompyuterda: [Git](https://git-scm.com/download/win) va Python o'rnating,
 ## Yangi versiyani chiqarish
 
 1. `app\paths.py` (APP_VERSION) va `installer.iss` (AppVersion) da versiyani oshiring.
-2. `CHANGELOG.md` ga yangi versiya bo'limini yozing — GitHub Release tavsifi shundan olinadi.
+2. `CHANGELOG.md` va `CHANGELOG.ru.md` ga yangi versiya bo'limini yozing — GitHub Release tavsifi (`CHANGELOG.md`) va "Nima yangi"
+   oynasi shulardan olinadi.
 3. `main` ga push qiling. GitHub Actions "Release" o'zi ishga tushadi: Windows serverda yig'adi, selftest qiladi
    va `v<versiya>` relizini yaratadi (Setup, Portable, eski versiyalar uchun yangilanish patch'lari, `update.json`,
    `SHA256SUMS.txt`). Qo'lda: Actions → "Release" → "Run workflow".
@@ -112,6 +118,7 @@ Tuzilma:
   (YouTube'ga kirish), `stream.py` (onlayn oqim), `cleanup.py`, `errors.py`, `i18n.py` (o'zbek/rus matnlar)...
 - `ui/` — PySide6 interfeys: `main_window.py`, `player.py` (pastki pleer), `stream_audio.py` (uning
   dvigateli), `mediakeys.py`, `settings_page.py`, `downloads_page.py`...
+- `tools/` — yig'ish va reliz skriptlari.
 - `tests/` — sinovlar. Versiyalar tarixi: `CHANGELOG.md`.
 
 Eslatma: faqat o'zingiz huquqiga ega bo'lgan yoki shaxsiy foydalanishga ruxsat etilgan kontentni yuklang.
