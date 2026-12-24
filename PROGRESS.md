@@ -431,3 +431,5 @@ pytest 171/6 skip, smoke 223/223. Qo'lda tekshirilmagan: haqiqiy music.youtube.c
       qilinmaydi; albom ro'yxati to'liq (dublikat filtri qo'shiqni boshqa albomga o'tkazib yuborardi: 94 albomdan 10 tasi bo'sh
       edi); "Standart holatlar" darhol qo'llanadi; matnlar. Vaqtinchalik spike fayllari o'chirildi.
       Test: `test_engine`, `test_resilience`, `test_ui2`, `test_app`, smoke.
+- [x] 2.0.0 relizi chiqdi (Release 51583888917): Setup 117 MB, Portable 158 MB, 1.6.0-1.8.0 dan delta 21 MB. Windows'da haqiqiy
+      YouTube bilan 22/22, 1.8.0 dan delta va Setup ustidan o'rnatish sinaldi, SHA256 mos.
